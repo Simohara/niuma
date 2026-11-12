@@ -52,7 +52,9 @@ It is small. Built on the author's own Rust toolkit, [windows-widget-kit](https:
 
 ## Get it and run it
 
-For now you build it yourself. You need Windows, the Rust MSVC toolchain, Python and sh. The toolkit is a git submodule, so clone with `--recursive`:
+Download the zip from [Releases](https://github.com/Simohara/niuma/releases/latest), unzip it into a folder you can write to, and double-click `niuma.exe`. There is no installer and no runtime. On first run it restores the full program in place, so the file grows. `niuma-holidays.exe`, which updates the holiday data, just stays next to it.
+
+To build it yourself you need Windows, the Rust MSVC toolchain, Python and sh. The toolkit is a git submodule, so clone with `--recursive`:
 
 ```sh
 git clone --recursive https://github.com/Simohara/niuma
@@ -60,6 +62,6 @@ cd niuma
 sh tools/build.sh
 ```
 
-`niuma.exe` and `niuma-holidays.exe`, which updates the holiday data, appear in the repository root. Keep the two in one folder and double-click `niuma.exe`. On first run it restores the full program in place, so the folder has to be writable.
+The two exes appear in the repository root.
 
 The full [user manual](docs/使用说明.md) and the [developer guide](docs/开发手册.md) are both in Chinese.

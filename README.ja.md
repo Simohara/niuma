@@ -50,7 +50,9 @@
 
 ## 入手と実行
 
-ビルドに必要なのは Windows、Rust の MSVC ツールチェーン、Python、sh。ツールキットは git submodule なので、`--recursive` を付けてクローンする。
+[Releases](https://github.com/Simohara/niuma/releases/latest) から zip を落とし、書き込みできるフォルダに展開して `niuma.exe` をダブルクリックする。インストールもランタイムも要らない。初回起動時にその場で完全なプログラムに展開されるので、ファイルは大きくなる。祝日更新用の `niuma-holidays.exe` は隣に置いたままでいい。
+
+自分でビルドするなら、必要なのは Windows、Rust の MSVC ツールチェーン、Python、sh。ツールキットは git submodule なので、`--recursive` を付けてクローンする。
 
 ```sh
 git clone --recursive https://github.com/Simohara/niuma
@@ -58,6 +60,6 @@ cd niuma
 sh tools/build.sh
 ```
 
-リポジトリのルートに `niuma.exe` と、祝日更新用の `niuma-holidays.exe` ができる。二つを同じフォルダに置いて `niuma.exe` をダブルクリックする。初回起動時にその場で完全なプログラムに展開されるので、フォルダは書き込み可能にしておく。
+リポジトリのルートに二つの exe ができる。
 
 使い方は [使用说明](docs/使用说明.md)、ビルドと開発は [开发手册](docs/开发手册.md) にある。どちらも中国語。

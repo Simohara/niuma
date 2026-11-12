@@ -54,7 +54,9 @@
 
 ## 获取和运行
 
-目前要自己构建，需要 Windows、Rust MSVC 工具链、Python 和 sh。框架是 git submodule，克隆时带上 `--recursive`：
+到 [Releases](https://github.com/Simohara/niuma/releases/latest) 下载 zip，解压到一个能写入的文件夹，双击 `niuma.exe`。不用安装，也不依赖运行库。第一次运行时它会在原地还原成完整程序，文件会变大。旁边的 `niuma-holidays.exe` 用来更新假期表，两个放在一起就行。
+
+想自己构建的话，需要 Windows、Rust MSVC 工具链、Python 和 sh。框架是 git submodule，克隆时带上 `--recursive`：
 
 ```sh
 git clone --recursive https://github.com/Simohara/niuma
@@ -62,6 +64,6 @@ cd niuma
 sh tools/build.sh
 ```
 
-`niuma.exe` 和更新假期表用的 `niuma-holidays.exe` 会出现在仓库根目录。两个放在同一个文件夹里，双击 `niuma.exe`。第一次运行时它会在原地还原成完整程序，所以文件夹要能写入。
+两个 exe 会出现在仓库根目录。
 
 完整的用法见 [使用说明](docs/使用说明.md)，构建和开发见 [开发手册](docs/开发手册.md)。
