@@ -1,0 +1,425 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>牛马鼓励器 · 交互原型</title>
+<script src="node_modules/gsap/dist/gsap.min.js"></script>
+<style>
+  @font-face { font-family: "JBM"; src: url("../../src/NiuMa/Assets/Fonts/JetBrainsMonoNL-Regular.ttf"); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; font-family: "Microsoft YaHei UI", sans-serif; background: #d9d6d0; color: #1E1E1E; }
+  #ctl { position: fixed; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 14px; background: #fff; border-bottom: 1px solid #ccc; font-size: 12.5px; z-index: 9; }
+  #ctl button { height: 26px; padding: 0 10px; border: 1px solid #bbb; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+  #ctl button.on { background: #1F4A31; border-color: #1F4A31; color: #fff; }
+  #ctl b { margin-left: 10px; }
+  #state { margin-left: auto; color: #666; }
+  /* The window's bottom edge stays put, like the real widget. */
+  #win { position: absolute; left: 50%; bottom: 60px; width: 360px; height: 472px; margin-left: -180px; overflow: hidden; border-radius: 8px;
+         background: #F7F6F3; box-shadow: 0 0 0 1px rgba(0,0,0,.18), 0 12px 32px rgba(0,0,0,.28); }
+  .abs { position: absolute; white-space: nowrap; line-height: 1.3; }
+  .num { font-variant-numeric: tabular-nums; }
+  .mono { font-family: "JBM", monospace; }
+  .muted { color: #6B6B6B; }
+  .title { position: absolute; left: 0; top: 0; width: 360px; height: 56px; border-bottom: 1px solid rgba(0,0,0,.08); background: #F7F6F3; z-index: 5; }
+  .title img { position: absolute; left: 20px; top: 12px; width: 32px; height: 32px; border-radius: 8px; }
+  .title .name { left: 62px; top: 16px; font-size: 17px; font-weight: 700; }
+  .ico { position: absolute; top: 19px; width: 17px; height: 17px; cursor: pointer; }
+  svg.s { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .tsep { position: absolute; left: 306px; top: 19px; width: 1px; height: 18px; background: rgba(0,0,0,.15); }
+  #gearlbl { position: absolute; top: 17px; left: 262px; font-size: 13.5px; cursor: pointer; }
+  .card { position: absolute; overflow: hidden; z-index: 2; }
+  .shared { z-index: 3; }
+  .stchip { position: absolute; display: inline-flex; align-items: center; gap: .4em; height: 1.75em; padding: 0 .7em 0 .6em; border-radius: .875em;
+            font-weight: 700; line-height: 1; white-space: nowrap; z-index: 3; }
+  .stchip i { width: .45em; height: .45em; border-radius: 50%; background: currentColor; flex: none; }
+  #amt { position: absolute; display: flex; align-items: baseline; line-height: 1; font-weight: 700; z-index: 3; }
+  #bar { position: absolute; border-radius: 3px; overflow: hidden; z-index: 3; }
+  #fill { height: 100%; width: 0; border-radius: 3px; }
+  #cd { display: flex; align-items: center; gap: .3em; }
+  #cd svg { width: 1.05em; height: 1.05em; }
+  .grp { position: absolute; left: 0; width: 360px; z-index: 1; }
+  .btn { position: absolute; display: flex; align-items: center; gap: 6px; justify-content: center; border: 1px solid rgba(0,0,0,.15); border-radius: 8px;
+         background: rgba(255,255,255,.25); font-size: 13px; cursor: pointer; }
+  .btn svg { width: 14px; height: 14px; }
+  .track { position: absolute; height: 4px; border-radius: 2px; background: rgba(0,0,0,.12); }
+  .track > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
+  [data-tip] { cursor: default; }
+  #tip { position: absolute; z-index: 20; padding: 5px 9px; border-radius: 6px; background: #1E1E1E; color: #fff; font-size: 12px; white-space: nowrap; pointer-events: none; visibility: hidden; }
+  /* odometer digit: a 0-9-0 strip inside a one-digit window */
+  .cell { display: inline-block; height: 1.2em; overflow: hidden; vertical-align: -.2em; text-align: center; }
+  .strip { display: block; line-height: 1.2em; }
+  .strip > span { display: block; }
+  /* coin flash layers */
+  #coinWrap { position: absolute; z-index: 4; }
+  #coinWrap img { width: 100%; height: 100%; display: block; }
+  #shine { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
+  #shine::before { content: ""; position: absolute; left: -60%; top: -60%; width: 50%; height: 220%; transform: rotate(35deg) translateX(var(--sx, -40px));
+                   background: linear-gradient(90deg, transparent, rgba(255,255,255,.9), transparent); }
+  #ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid #ECC66E; opacity: 0; }
+  /* settings */
+  #settings { position: absolute; left: 0; top: 56px; width: 360px; height: 416px; z-index: 6; background: #F7F6F3; visibility: hidden; padding: 4px 20px 0; }
+  .row { display: grid; grid-template-columns: 72px 1fr; align-items: center; height: 44px; border-bottom: 1px solid rgba(0,0,0,.07); font-size: 13px; }
+  .row > label { color: #3A3A3A; }
+  .ctrl { display: flex; align-items: center; gap: 8px; }
+  .field { position: relative; display: inline-flex; align-items: center; height: 28px; border: 1px solid rgba(0,0,0,.15); border-radius: 6px; background: rgba(255,255,255,.55); }
+  .field input { border: 0; background: transparent; font: inherit; font-size: 13px; padding: 0 10px; width: 100%; height: 100%; outline: none; color: #1E1E1E; }
+  .field input[type=time] { padding: 0 6px 0 10px; }
+  .field .suf { position: absolute; right: 10px; color: #9A9A9A; font-size: 12px; pointer-events: none; }
+  .dash { color: #9A9A9A; }
+  .chip { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; font-size: 12px; background: #1F4A31; color: #fff; cursor: pointer; border: 1px solid #1F4A31; }
+  .chip.off { background: rgba(255,255,255,.55); color: #1E1E1E; border-color: rgba(0,0,0,.15); }
+  .tog { width: 32px; height: 18px; border-radius: 9px; background: rgba(0,0,0,.14); position: relative; cursor: pointer; flex: none; }
+  .tog::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+  .tog.on { background: #1F4A31; } .tog.on::after { left: 16px; }
+  .ctrl.dim .field { opacity: .45; pointer-events: none; }
+  .sbtns { position: absolute; right: 20px; bottom: 16px; display: flex; gap: 4px; align-items: center; }
+  .sbtns > div { height: 32px; padding: 0 18px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; cursor: pointer; }
+  #bCancel { color: #3A3A3A; }
+  #bSave { background: #1F4A31; color: #fff; font-weight: 700; }
+</style>
+
+<div id="ctl">
+  <button id="demoYuan">演示满整元</button>
+  <b>状态</b>
+  <button data-st="work" class="on">上班中</button><button data-st="lunch">午休中</button><button data-st="before">未上班</button><button data-st="after">已下班</button><button data-st="rest">休息日</button>
+  <b>速度</b>
+  <button data-s="1" class="on">1×</button><button data-s="0.3">0.3×</button><button data-s="0.1">0.1×</button>
+  <span id="state"></span>
+</div>
+
+<div id="win">
+  <div class="title">
+    <img src="../../src/NiuMa/Assets/app-icon.png">
+    <span class="abs name">牛马鼓励器</span>
+    <span class="ico" id="pin" data-tip="置顶"><svg class="s" viewBox="0 0 16 16"><path d="M10 1.5l4.5 4.5M11.5 3L8 6.5 4.5 6l-1 1 5.5 5.5 1-1L9.5 8 13 4.5M6 10l-4.5 4.5"/></svg></span>
+    <span class="ico" id="gear"><svg class="s" viewBox="0 0 16 16"><path d="M1.5 4h13M1.5 8h13M1.5 12h13"/><circle cx="5" cy="4" r="1.6" fill="#F7F6F3"/><circle cx="11" cy="8" r="1.6" fill="#F7F6F3"/><circle cx="6.5" cy="12" r="1.6" fill="#F7F6F3"/></svg></span>
+    <span id="gearlbl">设置</span>
+    <span class="tsep"></span>
+    <span class="ico" style="left:323px" data-tip="关闭"><svg class="s" viewBox="0 0 16 16"><path d="M2.5 2.5l11 11M13.5 2.5l-11 11"/></svg></span>
+  </div>
+
+  <!-- panel-only, above the card (rides with the title bar on collapse) -->
+  <div class="grp" id="gTop" style="top:56px;height:108px">
+    <span class="abs mono" style="left:20px;top:12px;font-size:12.5px;color:#3A3A3A">2026.11.10 周二</span>
+    <span class="abs mono num" id="clock" style="right:20px;top:12px;font-size:12.5px;color:#3A3A3A">10:29:15</span>
+    <!-- workday timeline: ticks at both ends, lunch lighter, dot = now -->
+    <div id="tl">
+      <div class="track" style="left:20px;top:76px;width:320px;background:rgba(0,0,0,.14)"></div>
+      <div id="tlDone" class="track" style="left:20px;top:76px;background:#1F4A31"></div>
+      <div id="tlLunch" class="track" style="top:76px;background:rgba(247,246,243,.7)"></div>
+      <div style="position:absolute;left:20px;top:72px;width:1.5px;height:12px;background:#6B6B6B"></div>
+      <div style="position:absolute;left:338.5px;top:72px;width:1.5px;height:12px;background:#6B6B6B"></div>
+      <div id="tlNow" style="position:absolute;top:73px;width:10px;height:10px;border-radius:50%;background:#1F4A31;border:2px solid #F7F6F3;margin-left:-5px"></div>
+      <span class="abs mono muted num" style="left:20px;top:85px;font-size:11px">09:55</span>
+      <span id="tlLunchLbl" data-tip="午休 12:00–13:30" style="position:absolute;top:86px;width:14px;height:14px;color:#8E8E8E">
+        <svg class="s" viewBox="0 0 16 16"><path d="M1.5 8.5h13a6.5 5.5 0 0 1-13 0zM5.5 14.5h5M9 1.5L6.5 6M13.5 2.5L9 6.5"/></svg></span>
+      <span class="abs mono muted num" style="right:20px;top:85px;font-size:11px">19:00</span>
+    </div>
+    <span class="abs muted" id="restText" style="left:20px;top:68px;font-size:12px;visibility:hidden">休息日 · 好好休息</span>
+  </div>
+
+  <div class="card" id="card">
+    <!-- panel-only, inside the card -->
+    <span class="abs num" id="speed" style="left:16px;top:74.5px;font-size:11.5px;color:rgba(255,255,255,.85)">↑ ¥0.0305/s</span>
+    <span class="abs num" id="hDone" style="left:16px;top:110px;font-size:11px;color:rgba(255,255,255,.7)">0.57h</span>
+    <span class="abs num" id="hTotal" style="right:16px;top:110px;font-size:11px;color:rgba(255,255,255,.7)">7.58h</span>
+  </div>
+
+  <!-- shared: the same elements in both views -->
+  <span class="stchip" id="chip"><i id="chipDot"></i><span id="chipTxt">上班中</span></span>
+  <div id="coinWrap"><img src="../../src/NiuMa/Assets/coin.png"><div id="shine"></div><div id="ring"></div></div>
+  <div id="amt"><span id="aCur">¥</span><span id="aInt" class="num"></span><span id="aDec" class="num"></span></div>
+  <div id="bar"><div id="fill"></div></div>
+  <span class="abs shared num" id="pct">7.5%</span>
+  <span class="abs shared num" id="cd" data-tip="距离下班"><svg class="s" id="cdIco" viewBox="0 0 16 16"></svg><span id="cdTime">08:30:45</span></span>
+
+  <!-- Opaque backing keeps the sliding lower group from showing through the toggle. -->
+  <div id="toggleBase" style="position:absolute;left:256px;bottom:12px;width:84px;height:28px;border-radius:8px;z-index:3"></div>
+  <!-- bottom-anchored toggle: only its icon and label change at d/2 -->
+  <div class="btn" id="bExpand" style="left:256px;bottom:12px;width:84px;height:28px;font-size:12px;z-index:3;visibility:hidden">
+    <svg class="s" viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg>展开</div>
+
+  <!-- panel-only, below the card (rides under the card on collapse) -->
+  <div class="grp" id="gBot" style="top:300px;height:172px">
+    <svg class="s" style="position:absolute;left:20px;top:12px;width:16px;height:16px;color:#1E1E1E" viewBox="0 0 16 16"><rect x="1.8" y="5.5" width="12.4" height="3.2" rx=".8"/><path d="M3 8.7v5.8h10V8.7M8 5.5v9M8 5.5C6.6 2.6 3.9 2.7 4.3 4.4 4.6 5.5 8 5.5 8 5.5zM8 5.5c1.4-2.9 4.1-2.8 3.7-1.1C11.4 5.5 8 5.5 8 5.5z"/></svg>
+    <span class="abs" style="left:42px;top:11px;font-size:13.5px">一件冲锋衣</span>
+    <!-- wish: bar walking toward the flag; target sits at the flag -->
+    <span class="abs num" style="right:20px;top:11.5px;font-size:12.5px;color:#8A5A2B">¥2500.00</span>
+    <div class="track" style="left:20px;top:41px;width:302px"><i id="wishFill" style="width:0;background:#8A5A2B"></i></div>
+    <svg style="position:absolute;left:326px;top:31px;width:14px;height:15px;fill:#8A5A2B;stroke:#8A5A2B;stroke-width:1.2" viewBox="0 0 14 15"><path d="M1 14.5 V1.6 C3 0.4 5 0.8 7 1.8 C9 2.8 11 3 12.5 2.2 V9.4 C11 10.2 9 10 7 9 C5 8 3 7.6 1 8.8 Z"/></svg>
+    <span class="abs muted num" id="wishLeft" style="left:20px;top:53px;font-size:11.5px">22 小时 10 分 45 秒</span>
+    <div style="position:absolute;left:20px;right:20px;top:80px;height:1px;background:rgba(0,0,0,.08)"></div>
+    <span class="abs" style="left:20px;top:94px;font-size:14px;font-weight:700">本月累计</span>
+    <span class="abs" data-tip="本月已过去的排班日按满勤计入" style="left:84px;top:96.5px;width:14px;height:14px">
+      <svg class="s" viewBox="0 0 16 16" style="color:#9A9A9A"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.8v.1"/></svg></span>
+    <span class="abs num" id="month" style="right:20px;top:89px;font-size:23px;font-weight:700"></span>
+    <!-- footer: icons instead of labels, button on the same midline -->
+    <span class="abs" data-tip="时薪" style="left:20px;top:139px;width:14px;height:14px"><svg class="s" viewBox="0 0 16 16" style="color:#6B6B6B"><circle cx="8" cy="9" r="5.8"/><path d="M8 6v3l2 1.5M6.5 1.8h3M8 1.8v1.4"/></svg></span>
+    <span class="abs num" style="left:39px;top:136.5px;font-size:14px">¥109.89</span>
+    <div style="position:absolute;left:106px;top:136px;width:1px;height:20px;background:rgba(0,0,0,.12)"></div>
+    <span class="abs" data-tip="今日满勤" style="left:122px;top:139px;width:14px;height:14px"><svg class="s" viewBox="0 0 16 16" style="color:#6B6B6B"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6h12M5.5 9.5l1.7 1.7 3.3-3.3"/></svg></span>
+    <span class="abs num" style="left:141px;top:136.5px;font-size:14px">¥833.33</span>
+  </div>
+    <div class="btn" id="bMini" style="left:256px;bottom:12px;width:84px;height:28px;font-size:12px;z-index:3">
+      <svg class="s" viewBox="0 0 16 16"><path d="M13.5 6.5h-4v-4M9.5 6.5l4.5-4.5M2.5 9.5h4v4M6.5 9.5L2 14"/></svg>迷你悬窗</div>
+
+  <div id="settings">
+    <div class="row"><label>月薪</label><div class="ctrl"><span class="field" style="width:120px"><input value="20000"><span class="suf">元</span></span></div></div>
+    <div class="row"><label>计薪天数</label><div class="ctrl"><span class="field" style="width:120px"><input value="24"><span class="suf">天/月</span></span></div></div>
+    <div class="row"><label>上下班</label><div class="ctrl"><span class="field" style="width:88px"><input type="time" value="09:55"></span><span class="dash">–</span><span class="field" style="width:88px"><input type="time" value="19:00"></span></div></div>
+    <div class="row"><label>午休</label><div class="ctrl" id="lunchCtrl"><span class="field" style="width:88px"><input type="time" value="12:00"></span><span class="dash">–</span><span class="field" style="width:88px"><input type="time" value="13:30"></span><span style="flex:1"></span><span class="tog on" id="lunchTog"></span></div></div>
+    <div class="row"><label>工作日</label><div class="ctrl" style="gap:5px"><span class="chip">一</span><span class="chip">二</span><span class="chip">三</span><span class="chip">四</span><span class="chip">五</span><span class="chip off">六</span><span class="chip off">日</span></div></div>
+    <div class="row"><label>大小周</label><div class="ctrl"><span style="flex:1"></span><span class="tog"></span></div></div>
+    <div class="row"><label>心愿</label><div class="ctrl"><span class="field" style="width:136px"><input value="一件冲锋衣"></span><span class="field" style="width:96px"><input value="2500"><span class="suf">元</span></span></div></div>
+    <div class="row"><label>开机自启</label><div class="ctrl"><span style="flex:1"></span><span class="tog"></span></div></div>
+    <div class="sbtns"><div id="bCancel">取消</div><div id="bSave">保存</div></div>
+  </div>
+  <div id="tip"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const INK = "#1E1E1E", MUTED = "#6B6B6B", WHITE = "#ffffff", GOLD = "#ECC66E", GREEN = "#1F4A31";
+// Layout on an 8pt grid, side margin 20, card padding 16. y = text centre, r = right edge.
+const SPEC = {
+  mini: {
+    h: 168, bg: "#FAF8F7",
+    card: { x: 0, y: 56, w: 360, h: 112, r: 0, bg: "#FAF8F7" },
+    chip: { x: 20, y: 142, fs: 12 },
+    coin: { x: 20, y: 79, d: 28 },                       // stands in for "¥" in the mini view
+    amt: { x: 54, base: 100, cur: [0, INK, 0], int: [34, INK], dec: [34, INK] },
+    bar: { x: 20, y: 110, w: 320, h: 4, track: "rgba(0,0,0,.12)", fill: "#2B2B2B" },
+    pct: { r: 340, y: 101, fs: 13, fw: 400, c: MUTED },
+    cd: { afterChip: true, y: 142, fs: 13, fw: 400, c: MUTED },
+    pin: 250, gear: 280,
+  },
+  panel: {
+    h: 472, bg: "#F7F6F3",
+    card: { x: 20, y: 164, w: 320, h: 136, r: 12, bg: GREEN },
+    chip: { x: 20, y: 108, fs: 14 },
+    coin: { x: 278, y: 180, d: 46 },
+    amt: { x: 36, base: 215, cur: [18, WHITE, 4], int: [40, WHITE], dec: [28, GOLD] },
+    bar: { x: 36, y: 262, w: 288, h: 6, track: "rgba(255,255,255,.2)", fill: "#F2C46D" },
+    pct: { r: 324, y: 246, fs: 13, fw: 700, c: WHITE },   // right edge = coin right edge
+    cd: { r: 340, y: 108, fs: 22, fw: 500, c: INK },
+    pin: 210, gear: 240,
+  },
+};
+const DUR = 0.5, EASE = "power3.inOut";
+let view = "panel", origin = "panel", busy = false, status = "work", iconSet = "1";
+
+// ---------- layout helpers ----------
+function widthAt(el, fs, fw) {
+  const s = el.style, o = [s.fontSize, s.fontWeight];
+  s.fontSize = fs + "px"; if (fw) s.fontWeight = fw;
+  const w = el.offsetWidth; s.fontSize = o[0]; s.fontWeight = o[1]; return w;   // layout px: unaffected by page zoom
+}
+const textTarget = (el, t) => ({
+  left: t.r != null ? t.r - widthAt(el, t.fs, t.fw) : t.afterChip ? SPEC.mini.chip.x + widthAt($("chip"), SPEC.mini.chip.fs) + 8 : t.x,
+  top: t.y - t.fs * 0.65, fontSize: t.fs, color: t.c });
+function placeGroups() {             // variant B: top part rides with the title bar, bottom part rides under the card
+  const c = $("card"); gsap.set($("gBot"), { top: c.offsetTop + c.offsetHeight });
+}
+
+// ---------- mini <-> panel: one card, continuously reshaped ----------
+function morph(to, instant) {
+  const S = SPEC[to], d = instant ? 0 : DUR;
+  const tl = gsap.timeline({ defaults: { duration: d, ease: EASE }, onUpdate: placeGroups, onComplete: () => { busy = false; placeGroups(); } });
+  tl.to($("win"), { height: S.h, backgroundColor: S.bg }, 0)
+    .to(".title, #toggleBase", { backgroundColor: S.bg }, 0)
+    .to($("card"), { left: S.card.x, top: S.card.y, width: S.card.w, height: S.card.h, borderRadius: S.card.r, backgroundColor: S.card.bg }, 0)
+    .to($("chip"), { left: S.chip.x, top: S.chip.y - S.chip.fs * 0.875, fontSize: S.chip.fs }, 0)
+    .to($("coinWrap"), { left: S.coin.x, top: S.coin.y, width: S.coin.d, height: S.coin.d }, 0)
+    .to($("pct"), textTarget($("pct"), S.pct), 0)
+    .to($("cd"), textTarget($("cd"), S.cd), 0)
+    .set($("pct"), { fontWeight: S.pct.fw }, d / 2).set($("cd"), { fontWeight: S.cd.fw }, d / 2)
+    .set("#bExpand", { visibility: to === "mini" ? "visible" : "hidden" }, d / 2)
+    .set("#bMini", { visibility: to === "panel" ? "visible" : "hidden" }, d / 2);
+  const a = S.amt;
+  tl.to($("amt"), { left: a.x, top: a.base - a.int[0] * 0.82 }, 0)
+    .to($("aCur"), { fontSize: a.cur[0], color: a.cur[1], marginRight: a.cur[2] }, 0)
+    .to($("aInt"), { fontSize: a.int[0], color: a.int[1] }, 0)
+    .to($("aDec"), { fontSize: a.dec[0], color: a.dec[1] }, 0)
+    .to($("bar"), { left: S.bar.x, top: S.bar.y, width: S.bar.w, height: S.bar.h, backgroundColor: S.bar.track }, 0)
+    .to($("fill"), { backgroundColor: S.bar.fill }, 0)
+    .to($("pin"), { left: S.pin }, 0).to($("gear"), { left: S.gear }, 0);
+  // one-view-only bits are wiped by a clip, never faded
+  const inner = ["#speed", "#hDone", "#hTotal", "#gearlbl"], OUT = "inset(0 100% 0 0)", IN = "inset(0 0% 0 0)";
+  if (to === "mini") {
+    tl.to(inner, { clipPath: OUT, duration: d * 0.5, ease: "power2.in" }, 0);
+  } else {
+    tl.to(inner, { clipPath: IN, duration: d * 0.5, ease: "power2.out" }, d * 0.5);
+  }
+  view = to; showState(); renderMoney(); window.lastTl = tl;
+  return tl;
+}
+
+// ---------- settings: back to wherever it was opened from ----------
+function openSettings() {
+  if (busy) return; busy = true; origin = view;
+  gsap.set("#settings", { visibility: "visible", clipPath: "inset(0 0 100% 0)" });
+  gsap.timeline().call(() => busy = false, null, DUR)
+    .to($("win"), { height: 472, backgroundColor: "#F7F6F3", duration: DUR, ease: EASE, onUpdate: placeGroups }, 0)
+    .to(".title", { backgroundColor: "#F7F6F3", duration: DUR, ease: EASE }, 0)
+    .to("#settings", { clipPath: "inset(0 0 0% 0)", duration: DUR, ease: EASE }, 0)
+    .fromTo("#settings .row, #settings .sbtns", { y: 8 }, { y: 0, duration: 0.35, ease: "power2.out", stagger: 0.04 }, 0.1)
+    .to(origin === "mini" ? "#gearlbl" : [], { clipPath: "inset(0 0% 0 0)", duration: 0.25 }, 0)
+    .to($("pin"), { left: SPEC.panel.pin, duration: DUR, ease: EASE }, 0).to($("gear"), { left: SPEC.panel.gear, duration: DUR, ease: EASE }, 0);
+  view = "settings"; showState();
+}
+function closeSettings() {
+  if (busy || view !== "settings") return; busy = true;
+  const S = SPEC[origin];
+  gsap.timeline({ onComplete: () => { busy = false; gsap.set("#settings", { visibility: "hidden" }); } })
+    .to("#settings", { clipPath: "inset(0 0 100% 0)", duration: DUR, ease: EASE }, 0)
+    .to($("win"), { height: S.h, backgroundColor: S.bg, duration: DUR, ease: EASE, onUpdate: placeGroups }, 0)
+    .to(".title", { backgroundColor: S.bg, duration: DUR, ease: EASE }, 0)
+    .to(origin === "mini" ? "#gearlbl" : [], { clipPath: "inset(0 100% 0 0)", duration: 0.25 }, 0)
+    .to($("pin"), { left: S.pin, duration: DUR, ease: EASE }, 0).to($("gear"), { left: S.gear, duration: DUR, ease: EASE }, 0);
+  view = origin; showState();
+}
+function go(to) { if (busy || view === to || view === "settings") return; busy = true; morph(to); }
+function showState() {
+  $("state").textContent = "当前：" + { mini: "迷你悬窗", panel: "展开面板", settings: "设置（来自" + (origin === "mini" ? "迷你悬窗" : "展开面板") + "）" }[view];
+}
+
+// ---------- money: odometer digits, tabular cells so nothing shifts sideways ----------
+// Each digit is a 0-9-0 strip; position c in [0,10) picks the digit. Roll mode lets c be fractional
+// (a higher digit only moves while the one below rolls 9 -> 0), tween mode snaps c to whole digits.
+class Odo {
+  constructor(intEl, decEl, decimals) { this.i = intEl; this.d = decEl; this.n = decimals; this.len = 0; }
+  build(intLen) {
+    const cell = () => `<span class="cell"><span class="strip">${[0,1,2,3,4,5,6,7,8,9,0].map(k => `<span>${k}</span>`).join("")}</span></span>`;
+    this.i.innerHTML = cell().repeat(intLen);
+    this.d.innerHTML = "." + cell().repeat(this.n);
+    this.strips = [...this.d.querySelectorAll(".strip")].reverse().concat([...this.i.querySelectorAll(".strip")].reverse());
+    this.len = intLen;
+  }
+  set(v, roll) {
+    const intLen = String(Math.floor(v)).length;
+    if (intLen !== this.len) this.build(intLen);
+    const X = Math.round(v * 10 ** this.n);
+    this.strips.forEach((s, k) => {
+      const base = Math.floor(X / 10 ** k) % 10, o = s._o || (s._o = { p: base, t: base });
+      const draw = () => s.style.transform = `translateY(${-(o.p % 10) * 1.2}em)`;
+      // a place that changes >10 times a second would only blur when rolled: snap it
+      if (!roll || RATE * 10 ** this.n / 10 ** k > 10) { gsap.killTweensOf(o); o.p = o.t = base; return draw(); }
+      if (base === o.t % 10) return draw();
+      o.t += (base - o.t % 10 + 10) % 10;            // always roll forward, 9 -> 0 goes through the strip's trailing 0
+      gsap.to(o, { p: o.t, duration: 0.3, ease: "power2.out", overwrite: true, onUpdate: draw });
+    });
+  }
+}
+const today = { v: 62.7209, shown: 62.7209 }, MONTH_BASE = 5000;
+const odoToday = new Odo($("aInt"), $("aDec"), 4);
+const odoMonth = new Odo(...(() => { const m = $("month"); m.innerHTML = '¥<span id="mInt"></span><span id="mDec"></span>'; return [$("mInt"), $("mDec")]; })(), 2);
+const RATE = 0.0305, WORK_TOTAL = 7.58;
+function renderMoney() {
+  const roll = (view === "settings" ? origin : view) === "panel";
+  odoToday.set(today.shown, roll); odoMonth.set(MONTH_BASE + today.shown, roll);
+}
+let lastWhole = Math.floor(today.v);
+function settle() {                  // once per wall-clock second: new value, eased in over 0.9 s
+  if (status === "work") {
+    today.v += RATE;
+    gsap.to(today, { shown: today.v, duration: 0.9, ease: "power1.out", overwrite: true, onUpdate: () => {
+      renderMoney();
+      const w = Math.floor(today.shown); if (w > lastWhole) { lastWhole = w; coinFlash(); }
+    } });
+  }
+  tickClock();
+}
+function coinFlash() {               // panel: pop + sweep + ring; mini stays quiet: a small pop only
+  if ((view === "settings" ? origin : view) === "mini")
+    return gsap.timeline().to("#coinWrap", { scale: 1.1, duration: 0.15, ease: "power2.out" }).to("#coinWrap", { scale: 1, duration: 0.35, ease: "back.out(3)" });
+  gsap.timeline()
+    .to("#coinWrap", { scale: 1.15, duration: 0.15, ease: "power2.out" }, 0)
+    .to("#coinWrap", { scale: 1, duration: 0.35, ease: "back.out(3)" }, 0.15)
+    .fromTo("#shine", { "--sx": "-40px" }, { "--sx": "90px", duration: 0.5, ease: "power2.inOut" }, 0)
+    .fromTo("#ring", { scale: 1, opacity: 0.8 }, { scale: 1.6, opacity: 0, duration: 0.6, ease: "power2.out" }, 0);
+}
+(function schedule() { setTimeout(() => { settle(); schedule(); }, 1000 - (Date.now() % 1000)); })();
+
+// ---------- clock, countdown, timeline, wish ----------
+let clockSec = 10 * 3600 + 29 * 60 + 15, wishLeft = 22 * 3600 + 10 * 60 + 45;
+const DAY0 = 9 * 3600 + 55 * 60, DAY1 = 19 * 3600, L0 = 12 * 3600, L1 = 13.5 * 3600;
+const hms = s => [s / 3600 | 0, (s % 3600) / 60 | 0, s % 60].map(n => String(n).padStart(2, "0")).join(":");
+// off = time left until clock-out, on = time until clock-in
+const ICONS = {
+  1: { off: '<path d="M9.5 2.5h-6v11h6"/><path d="M6.5 8h8M11.5 5l3 3-3 3"/>',
+       on: '<rect x="1.5" y="5" width="13" height="8.5" rx="1.5"/><path d="M5.5 5V3.6c0-.6.4-1.1 1-1.1h3c.6 0 1 .5 1 1.1V5M1.5 9h13M8 8.2v1.6"/>' },
+};
+function tickClock() {
+  clockSec++; $("clock").textContent = hms(clockSec);
+  if (status === "work") wishLeft = Math.max(0, wishLeft - 1);
+  const t = wishLeft; $("wishLeft").textContent = `${t / 3600 | 0} 小时 ${(t % 3600) / 60 | 0} 分 ${t % 60} 秒`;
+  const target = status === "before" ? DAY0 : DAY1;
+  $("cdTime").textContent = hms(Math.max(0, target - clockSec));
+  const span = DAY1 - DAY0, at = s => 20 + 320 * (s - DAY0) / span, now = Math.min(DAY1, Math.max(DAY0, clockSec));
+  gsap.set("#tlNow", { left: at(now) }); gsap.set("#tlDone", { width: at(now) - 20 });
+}
+function layoutTimeline() {
+  const span = DAY1 - DAY0, at = s => 20 + 320 * (s - DAY0) / span;
+  gsap.set("#tlLunch", { left: at(L0), width: at(L1) - at(L0) });
+  gsap.set("#tlLunchLbl", { left: (at(L0) + at(L1)) / 2 - 7 });
+}
+
+// ---------- status: dot colour/shape, countdown icon, what hides ----------
+const ST = {
+  work:   { text: "上班中", bg: "rgba(31,74,49,.12)",  fg: "#1F4A31", cd: "off", speed: true },
+  lunch:  { text: "午休中", bg: "rgba(214,150,40,.18)", fg: "#8A5A10", cd: "off", speed: false },
+  before: { text: "未上班", bg: "rgba(0,0,0,.07)",      fg: "#6B6B6B", cd: "on",  speed: false, clock: 9 * 3600 + 12 * 60 },
+  after:  { text: "已下班", bg: "rgba(176,128,40,.16)", fg: "#7A5518", cd: null,  speed: false, clock: 19 * 3600 + 20 * 60 },
+  rest:   { text: "休息日", bg: "rgba(70,95,130,.13)",  fg: "#3F5677", cd: null,  speed: false, rest: true },
+};
+let breath;
+function applyStatus(s) {
+  status = s; const c = ST[s];
+  $("chipTxt").textContent = c.text;
+  gsap.set("#chip", { backgroundColor: c.bg, color: c.fg });
+  breath && breath.kill(); gsap.set("#chipDot", { opacity: 1 });
+  if (s === "work") breath = gsap.to("#chipDot", { opacity: 0.3, duration: 1, ease: "sine.inOut", repeat: -1, yoyo: true });   // 2 s breath = "being paid"
+  if (c.cd) { $("cdIco").innerHTML = ICONS[iconSet][c.cd]; $("cd").dataset.tip = c.cd === "off" ? "距离下班" : "距离上班"; }
+  gsap.set("#cd", { visibility: c.cd ? "visible" : "hidden" });
+  gsap.set("#speed", { visibility: c.speed ? "visible" : "hidden" });
+  gsap.set("#tl", { visibility: c.rest ? "hidden" : "visible" }); gsap.set("#restText", { visibility: c.rest ? "visible" : "hidden" });
+  if (c.clock) clockSec = c.clock; else if (s === "work" || s === "lunch") clockSec = s === "lunch" ? 12 * 3600 + 40 * 60 : 10 * 3600 + 29 * 60 + 15;
+  clockSec--; tickClock();
+  // right-aligned countdown width depends on its text; re-place it in the current view
+  if (view !== "settings") gsap.set("#cd", { left: textTarget($("cd"), SPEC[view].cd).left });
+  else gsap.set("#cd", { left: textTarget($("cd"), SPEC[origin].cd).left });
+}
+
+// ---------- tooltips + button hover ----------
+const tip = $("tip");
+document.querySelectorAll("[data-tip]").forEach(el => {
+  el.onmouseenter = () => { tip.textContent = el.dataset.tip; const w = $("win").getBoundingClientRect(), r = el.getBoundingClientRect();
+    tip.style.visibility = "visible"; const tw = tip.offsetWidth;
+    gsap.set(tip, { left: Math.min(352 - tw, Math.max(8, r.left - w.left + r.width / 2 - tw / 2)), top: r.top - w.top - 32 }); };
+  el.onmouseleave = () => tip.style.visibility = "hidden";
+});
+document.querySelectorAll(".btn, #bCancel").forEach(b => {
+  b.onmouseenter = () => gsap.to(b, { backgroundColor: b.id === "bCancel" ? "rgba(0,0,0,.06)" : "rgba(255,255,255,.7)", duration: 0.15, ease: "power1.out" });
+  b.onmouseleave = () => gsap.to(b, { backgroundColor: b.id === "bCancel" ? "rgba(0,0,0,0)" : "rgba(255,255,255,.25)", duration: 0.15, ease: "power1.out" });
+});
+
+// ---------- wiring ----------
+$("bExpand").onclick = () => go("panel");
+$("bMini").onclick = () => go("mini");
+$("gear").onclick = $("gearlbl").onclick = () => view === "settings" ? closeSettings() : openSettings();
+$("bSave").onclick = $("bCancel").onclick = closeSettings;
+document.querySelectorAll(".tog").forEach(t => t.onclick = () => {
+  t.classList.toggle("on"); if (t.id === "lunchTog") $("lunchCtrl").classList.toggle("dim", !t.classList.contains("on")); });
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => c.classList.toggle("off"));
+const radio = (sel, fn) => document.querySelectorAll(sel).forEach(b => b.onclick = () => {
+  document.querySelectorAll(sel).forEach(x => x.classList.toggle("on", x === b)); fn(b); });
+radio("[data-st]", b => applyStatus(b.dataset.st));
+radio("[data-s]", b => gsap.globalTimeline.timeScale(+b.dataset.s));
+$("demoYuan").onclick = () => { if (status !== "work") return; today.v = Math.ceil(today.v) - RATE * 0.6; today.shown = today.v - RATE; renderMoney(); lastWhole = Math.floor(today.shown); };
+
+document.fonts.ready.then(() => {
+  layoutTimeline(); renderMoney(); applyStatus("work");
+  morph("panel", true);
+  gsap.fromTo("#win", { scale: 0.94, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.45, ease: "back.out(1.4)", transformOrigin: "50% 100%" });
+  gsap.fromTo("#fill", { width: "0%" }, { width: "7.5%", duration: 0.8, ease: "power2.out", delay: 0.2 });
+  gsap.fromTo("#wishFill", { width: "0%" }, { width: "18%", duration: 0.8, ease: "power2.out", delay: 0.25 });
+});
+</script>

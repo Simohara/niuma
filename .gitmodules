@@ -1,0 +1,3 @@
+[submodule "widget-kit"]
+	path = widget-kit
+	url = https://github.com/Simohara/widget-kit.git

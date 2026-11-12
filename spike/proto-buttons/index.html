@@ -1,0 +1,404 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>牛马鼓励器 · 按钮动效</title>
+<link rel="icon" href="data:,">
+<script src="../proto-morph/node_modules/gsap/dist/gsap.min.js"></script>
+<script>
+// ======================================================================================
+// Every number of every variant lives here; the code below only reads it. This is what gets ported.
+// Units: px (DIP), seconds, degrees. Colours are solid (plates are pre-blended over the window colour).
+// A button look = { part: { prop: value } }. Props: bg background, bd border, fg icon colour, o opacity,
+// s uniform scale about the centre, r rotation about the centre, x / y offset. swap: 0 outline icon, 1 filled icon.
+// hover / press: one override for every state, or one per state ({ off, on }).
+// A state change = per-part tracks of steps { to, d, e, ce } (a step without `to` waits), then every part
+// settles to its final look with `settle`. ce = ease for colour and opacity (never back/elastic).
+// ======================================================================================
+const BG = "#F7F6F3", INK = "#1E1E1E", GREEN = "#1F4A31";
+const H1 = "#E3E2E0", P1 = "#D7D6D3";                     // neutral plate: 8% / 13% black over BG (as in the app now)
+const T12 = "#DDE1DC", T16 = "#D4DAD4", T22 = "#C8D0C8";  // green plate: 12% / 16% / 22% GREEN over BG
+const VIEW = { d: 0.5, e: "power3.inOut", fade: 0.3, fadeE: "power1.inOut", mini: 168, panel: 472 };
+
+const SHOW = { o: 1, y: 0, s: 1 }, HIDE = { o: 0, y: 0, s: 1 };
+const VARIANTS = {
+  A: {
+    name: "利落",
+    idea: "克制、快，不回弹：悬停浮出浅底板，按下图标微缩，松开即回；置顶 = 绿色实心图钉，设置打开 = 绿色底板常驻；按钮文字上下轻推换字。",
+    plate: { radius: 6 },
+    t: {
+      enter: { d: 0.12, e: "power2.out" },
+      leave: { d: 0.15, e: "power2.out" },
+      down:  { d: 0.06, e: "power2.out" },
+      up:    { d: 0.18, e: "power2.out" },
+    },
+    pin: {
+      off: { plate: { bg: BG, s: 0.9 }, icon: { fg: INK, o: 0.45, s: 1, r: 0, x: 0, y: 0 }, swap: 0 },
+      on:  { plate: { bg: BG, s: 0.9 }, icon: { fg: GREEN, o: 1, s: 1, r: 0, x: 0, y: 0 }, swap: 1 },
+      hover: { off: { plate: { bg: H1, s: 1 }, icon: { o: 0.8 } }, on: { plate: { bg: H1, s: 1 } } },
+      press: { plate: { bg: P1 }, icon: { s: 0.88 } },
+      toOn:  { tracks: { icon: [{ to: { s: 1.08 }, d: 0.08, e: "power2.out" }] }, swapAt: 0, settle: { d: 0.16, e: "power2.out" } },
+      toOff: { swapAt: 0, settle: { d: 0.16, e: "power2.out" } },
+    },
+    gear: {
+      off: { plate: { bg: BG, s: 0.9 }, icon: { fg: INK, o: 1, s: 1, r: 0 }, k0: { x: 0 }, k1: { x: 0 }, k2: { x: 0 } },
+      on:  { plate: { bg: T12, s: 1 }, icon: { fg: GREEN, o: 1, s: 1, r: 0 }, k0: { x: 0 }, k1: { x: 0 }, k2: { x: 0 } },
+      hover: { off: { plate: { bg: H1, s: 1 } }, on: { plate: { bg: T16 } } },
+      press: { off: { plate: { bg: P1 }, icon: { s: 0.88 } }, on: { plate: { bg: T22 }, icon: { s: 0.88 } } },
+      toOn:  { settle: { d: 0.2, e: "power2.out" } },
+      toOff: { settle: { d: 0.2, e: "power2.out" } },
+    },
+    close: {
+      off: { plate: { bg: BG, s: 0.9 }, icon: { fg: INK, o: 1, s: 1 } },
+      hover: { plate: { bg: H1, s: 1 } },
+      press: { plate: { bg: P1 }, icon: { s: 0.88 } },
+    },
+    toggle: {
+      mini:  { plate: { bg: "#F9F8F6", bd: "#D2D1CF", s: 1 }, lMini: SHOW, lPanel: HIDE },
+      panel: { plate: { bg: "#F9F8F6", bd: "#D2D1CF", s: 1 }, lMini: HIDE, lPanel: SHOW },
+      hover: { plate: { bg: "#FDFDFC", bd: "#BDBCBA" } },
+      press: { plate: { bg: "#EEEDEA", s: 0.97 } },
+      toPanel: { tracks: {
+          lMini:  [{ to: { y: -5, o: 0 }, d: 0.14, e: "power2.in" }],
+          lPanel: [{ to: { y: 5, o: 0 }, d: 0 }, { d: 0.16 }, { to: { y: 0, o: 1 }, d: 0.22, e: "power2.out" }] },
+        settle: { d: 0.18, e: "power2.out" } },
+      toMini: { tracks: {
+          lPanel: [{ to: { y: 5, o: 0 }, d: 0.14, e: "power2.in" }],
+          lMini:  [{ to: { y: -5, o: 0 }, d: 0 }, { d: 0.16 }, { to: { y: 0, o: 1 }, d: 0.22, e: "power2.out" }] },
+        settle: { d: 0.18, e: "power2.out" } },
+    },
+  },
+
+  B: {
+    name: "弹性",
+    idea: "有手感：按下压扁，松开回弹；图钉先抬起再扎进去，拔出时弹回歪斜；打开设置时三个滑块依次滑到另一头；换字时文字滚动、图标转入。",
+    plate: { radius: 8 },
+    t: {
+      enter: { d: 0.15, e: "back.out(2)", ce: "power2.out" },
+      leave: { d: 0.15, e: "power2.out" },
+      down:  { d: 0.1, e: "power3.out" },
+      up:    { d: 0.45, e: "elastic.out(1, 0.45)", ce: "power2.out" },
+    },
+    pin: {
+      off: { plate: { bg: BG, s: 0.6 }, icon: { fg: INK, o: 0.5, s: 1, r: 22, x: 1.5, y: -1.5 }, swap: 0 },   // pulled out, leaning
+      on:  { plate: { bg: BG, s: 0.6 }, icon: { fg: GREEN, o: 1, s: 1, r: 0, x: 0, y: 0 }, swap: 1 },        // pushed in, upright
+      hover: { off: { plate: { bg: H1, s: 1 }, icon: { o: 0.85 } }, on: { plate: { bg: H1, s: 1 } } },
+      press: { plate: { bg: P1, s: 0.92 }, icon: { s: 0.8 } },
+      toOn: { tracks: {
+          icon:  [{ to: { x: 2.5, y: -2.5, r: 12, s: 0.95 }, d: 0.12, e: "power2.out" },   // lift
+                  { to: { x: -1, y: 1, r: 0, s: 0.9 }, d: 0.08, e: "power3.in" }],         // stab
+          plate: [{ d: 0.2 }, { to: { bg: T16, s: 0.88 }, d: 0 }] },                       // impact
+        swapAt: 0.2, settle: { d: 0.32, e: "back.out(3)", ce: "power2.out" } },
+      toOff: { tracks: {
+          icon: [{ to: { x: -0.6, y: 0.6, s: 0.88 }, d: 0.07, e: "power2.in" }] },          // grip, then yank
+        swapAt: 0.07, settle: { d: 0.4, e: "back.out(3.5)", ce: "power2.out" } },
+    },
+    gear: {
+      // k0..k2: the three slider knobs, offset along their line in icon units (viewBox 16)
+      off: { plate: { bg: BG, s: 0.6 }, icon: { fg: INK, o: 1, s: 1, r: 0 }, k0: { x: 0 }, k1: { x: 0 }, k2: { x: 0 } },
+      on:  { plate: { bg: T12, s: 1 }, icon: { fg: GREEN, o: 1, s: 1, r: 0 }, k0: { x: 6 }, k1: { x: -6 }, k2: { x: 3 } },
+      hover: { off: { plate: { bg: H1, s: 1 } }, on: { plate: { bg: T16 } } },
+      press: { off: { plate: { bg: P1, s: 0.92 }, icon: { s: 0.8 } }, on: { plate: { bg: T22, s: 0.92 }, icon: { s: 0.8 } } },
+      toOn:  { tracks: { k1: [{ d: 0.05 }], k2: [{ d: 0.1 }] }, settle: { d: 0.42, e: "back.out(2.2)", ce: "power2.out" } },
+      toOff: { tracks: { k1: [{ d: 0.05 }], k0: [{ d: 0.1 }] }, settle: { d: 0.42, e: "back.out(2.2)", ce: "power2.out" } },
+    },
+    close: {
+      off: { plate: { bg: BG, s: 0.6 }, icon: { fg: INK, o: 1, s: 1 } },
+      hover: { plate: { bg: H1, s: 1 } },
+      press: { plate: { bg: P1, s: 0.92 }, icon: { s: 0.8 } },
+    },
+    toggle: {
+      mini:  { plate: { bg: "#F9F8F6", bd: "#D2D1CF", s: 1 }, lMini: SHOW, lPanel: HIDE, iMini: { r: 0 }, iPanel: { r: 0 } },
+      panel: { plate: { bg: "#F9F8F6", bd: "#D2D1CF", s: 1 }, lMini: HIDE, lPanel: SHOW, iMini: { r: 0 }, iPanel: { r: 0 } },
+      hover: { plate: { bg: "#FDFDFC", bd: "#BDBCBA" } },
+      press: { plate: { bg: "#EEEDEA", s: 0.93 } },
+      // content rolls the way the window's top edge moves: up when it grows, down when it shrinks
+      toPanel: { tracks: {
+          lMini:  [{ to: { y: -10, o: 0, s: 0.9 }, d: 0.16, e: "power2.in" }],
+          lPanel: [{ to: { y: 12, o: 0, s: 0.9 }, d: 0 }, { d: 0.12 }, { to: { y: 0, o: 1, s: 1 }, d: 0.34, e: "back.out(1.8)", ce: "power1.out" }],
+          iPanel: [{ to: { r: -90 }, d: 0 }, { d: 0.12 }, { to: { r: 0 }, d: 0.4, e: "back.out(2)" }] },
+        settle: { d: 0.45, e: "elastic.out(1, 0.5)", ce: "power2.out" } },
+      toMini: { tracks: {
+          lPanel: [{ to: { y: 10, o: 0, s: 0.9 }, d: 0.16, e: "power2.in" }],
+          lMini:  [{ to: { y: -12, o: 0, s: 0.9 }, d: 0 }, { d: 0.12 }, { to: { y: 0, o: 1, s: 1 }, d: 0.34, e: "back.out(1.8)", ce: "power1.out" }],
+          iMini:  [{ to: { r: 90 }, d: 0 }, { d: 0.12 }, { to: { r: 0 }, d: 0.4, e: "back.out(2)" }] },
+        settle: { d: 0.45, e: "elastic.out(1, 0.5)", ce: "power2.out" } },
+    },
+  },
+
+  C: {
+    name: "安静",
+    idea: "几乎不动，只靠状态：开着的东西常驻浅绿底板和绿色图标，悬停和按下只改底色深浅；按钮换字在窗口变形的中点淡出淡入。",
+    plate: { radius: 7 },
+    t: {
+      enter: { d: 0.1, e: "sine.out" },
+      leave: { d: 0.15, e: "sine.out" },
+      down:  { d: 0.05, e: "none" },
+      up:    { d: 0.12, e: "sine.out" },
+    },
+    pin: {
+      off: { plate: { bg: BG, s: 1 }, icon: { fg: INK, o: 0.4, s: 1, r: 0, x: 0, y: 0 }, swap: 0 },
+      on:  { plate: { bg: T12, s: 1 }, icon: { fg: GREEN, o: 1, s: 1, r: 0, x: 0, y: 0 }, swap: 1 },
+      hover: { off: { plate: { bg: H1 }, icon: { o: 0.7 } }, on: { plate: { bg: T16 } } },
+      press: { off: { plate: { bg: P1 } }, on: { plate: { bg: T22 } } },
+      toOn:  { swapAt: 0, settle: { d: 0.15, e: "sine.out" } },
+      toOff: { swapAt: 0, settle: { d: 0.15, e: "sine.out" } },
+    },
+    gear: {
+      off: { plate: { bg: BG, s: 1 }, icon: { fg: INK, o: 1, s: 1, r: 0 }, k0: { x: 0 }, k1: { x: 0 }, k2: { x: 0 } },
+      on:  { plate: { bg: T12, s: 1 }, icon: { fg: GREEN, o: 1, s: 1, r: 0 }, k0: { x: 0 }, k1: { x: 0 }, k2: { x: 0 } },
+      hover: { off: { plate: { bg: H1 } }, on: { plate: { bg: T16 } } },
+      press: { off: { plate: { bg: P1 } }, on: { plate: { bg: T22 } } },
+      toOn:  { settle: { d: 0.15, e: "sine.out" } },
+      toOff: { settle: { d: 0.15, e: "sine.out" } },
+    },
+    close: {
+      off: { plate: { bg: BG, s: 1 }, icon: { fg: INK, o: 1, s: 1 } },
+      hover: { plate: { bg: H1 } },
+      press: { plate: { bg: P1 } },
+    },
+    toggle: {
+      mini:  { plate: { bg: "#F9F8F6", bd: "#D2D1CF", s: 1 }, lMini: SHOW, lPanel: HIDE },
+      panel: { plate: { bg: "#F9F8F6", bd: "#D2D1CF", s: 1 }, lMini: HIDE, lPanel: SHOW },
+      hover: { plate: { bg: "#FDFDFC", bd: "#BDBCBA" } },
+      press: { plate: { bg: "#ECEAE6", bd: "#B3B2AF" } },
+      toPanel: { tracks: {
+          lMini:  [{ d: 0.14 }, { to: { o: 0 }, d: 0.1, e: "sine.in" }],
+          lPanel: [{ d: 0.25 }, { to: { o: 1 }, d: 0.12, e: "sine.out" }] },
+        settle: { d: 0.12, e: "sine.out" } },
+      toMini: { tracks: {
+          lPanel: [{ d: 0.14 }, { to: { o: 0 }, d: 0.1, e: "sine.in" }],
+          lMini:  [{ d: 0.25 }, { to: { o: 1 }, d: 0.12, e: "sine.out" }] },
+        settle: { d: 0.12, e: "sine.out" } },
+    },
+  },
+};
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { min-height: 100%; font-family: "Microsoft YaHei UI", sans-serif; background: #d9d6d0; color: #1E1E1E; }
+  #ctl { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 14px; background: #fff; border-bottom: 1px solid #ccc; font-size: 12.5px; z-index: 9; }
+  #ctl button { height: 26px; padding: 0 10px; border: 1px solid #bbb; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+  #ctl button.on { background: #1F4A31; border-color: #1F4A31; color: #fff; }
+  #ctl b { margin-left: 10px; }
+  #state { margin-left: auto; color: #666; }
+  #idea { flex-basis: 100%; color: #3A3A3A; padding-top: 2px; }
+  #stage { position: relative; width: 400px; height: 500px; margin: 16px auto; }
+  /* The window's bottom edge stays put, like the real widget. */
+  #win { position: absolute; left: 20px; bottom: 14px; width: 360px; height: 472px; overflow: hidden; border-radius: 8px;
+         background: #F7F6F3; box-shadow: 0 0 0 1px rgba(0,0,0,.18), 0 12px 32px rgba(0,0,0,.28); }
+  .title { position: absolute; left: 0; top: 0; width: 360px; height: 56px; border-bottom: 1px solid rgba(0,0,0,.08); background: #F7F6F3; z-index: 5; }
+  .title img { position: absolute; left: 20px; top: 12px; width: 32px; height: 32px; border-radius: 8px; }
+  .title .name { position: absolute; left: 62px; top: 16px; font-size: 17px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+  svg.s { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .tsep { position: absolute; left: 306px; top: 19px; width: 1px; height: 18px; background: rgba(0,0,0,.15); }
+  /* icon button: 27x27 hit box = plate box, the 17x17 icon 5 px in (icon at left 250 / 280 / 323, top 19) */
+  .ib { position: absolute; top: 14px; width: 27px; height: 27px; cursor: pointer; }
+  .ib .plate { position: absolute; inset: 0; }
+  .ib .icon { position: absolute; left: 5px; top: 5px; width: 17px; height: 17px; }
+  .ib .icon svg { position: absolute; inset: 0; }
+  .blk { position: absolute; background: #E4E2DE; border-radius: 4px; }
+  #bodyPanel, #bodyMini { position: absolute; left: 0; top: 0; width: 360px; height: 472px; }
+  #tog { position: absolute; left: 256px; bottom: 12px; width: 84px; height: 28px; border: 1px solid; border-radius: 8px; cursor: pointer; z-index: 3; }
+  #tog .clip { position: absolute; inset: 0; overflow: hidden; border-radius: 7px; }
+  #tog .lay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+  #tog .ti { width: 14px; height: 14px; display: block; }
+  #settings { position: absolute; left: 0; top: 56px; width: 360px; height: 416px; z-index: 6; background: #F7F6F3; visibility: hidden; padding: 4px 20px 0; }
+  .row { height: 44px; border-bottom: 1px solid rgba(0,0,0,.07); display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #3A3A3A; }
+  .row > i { width: 150px; height: 26px; border-radius: 6px; background: #ECEAE6; }
+  .sbtns { position: absolute; right: 20px; bottom: 16px; display: flex; gap: 4px; }
+  .sbtns > div { height: 32px; padding: 0 18px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; cursor: pointer; }
+  #bCancel:hover { background: rgba(0,0,0,.06); }
+  #bSave { background: #1F4A31; color: #fff; font-weight: 700; }
+</style>
+
+<div id="ctl">
+  <b style="margin-left:0">方案</b>
+  <button data-v="A">方案 A</button><button data-v="B">方案 B</button><button data-v="C">方案 C</button>
+  <button id="slow">慢放 0.25×</button>
+  <b>缩放</b><button data-z="1">1×</button><button data-z="1.5">1.5×</button><button data-z="2">2×</button>
+  <span id="state"></span>
+  <div id="idea"></div>
+</div>
+
+<div id="stage">
+<div id="win">
+  <div class="title">
+    <img src="../../src/NiuMa/Assets/app-icon.png">
+    <span class="name">牛马鼓励器</span>
+    <div class="ib" id="pin" style="left:245px"><i class="plate"></i><span class="icon">
+      <svg class="s" viewBox="0 0 16 16"><path d="M10 1.5l4.5 4.5M11.5 3L8 6.5 4.5 6l-1 1 5.5 5.5 1-1L9.5 8 13 4.5M6 10l-4.5 4.5"/></svg>
+      <svg class="s" viewBox="0 0 16 16"><path d="M10 1.5l4.5 4.5M6 10l-4.5 4.5"/><path d="M11.5 3L8 6.5 4.5 6l-1 1 5.5 5.5 1-1L9.5 8 13 4.5z" fill="currentColor"/></svg>
+    </span></div>
+    <div class="ib" id="gear" style="left:275px"><i class="plate"></i><span class="icon">
+      <svg class="s" viewBox="0 0 16 16"><path d="M1.5 4h13M1.5 8h13M1.5 12h13"/><circle cx="5" cy="4" r="1.6" fill="#F7F6F3"/><circle cx="11" cy="8" r="1.6" fill="#F7F6F3"/><circle cx="6.5" cy="12" r="1.6" fill="#F7F6F3"/></svg>
+    </span></div>
+    <span class="tsep"></span>
+    <div class="ib" id="close" style="left:318px"><i class="plate"></i><span class="icon">
+      <svg class="s" viewBox="0 0 16 16"><path d="M2.5 2.5l11 11M13.5 2.5l-11 11"/></svg>
+    </span></div>
+  </div>
+
+  <div id="bodyPanel">
+    <i class="blk" style="left:20px;top:68px;width:96px;height:10px"></i>
+    <i class="blk" style="left:244px;top:68px;width:96px;height:10px"></i>
+    <i class="blk" style="left:20px;top:96px;width:68px;height:24px;border-radius:12px"></i>
+    <i class="blk" style="left:236px;top:96px;width:104px;height:24px"></i>
+    <i class="blk" style="left:20px;top:164px;width:320px;height:136px;border-radius:12px;background:#D3D0CA"></i>
+    <i class="blk" style="left:20px;top:312px;width:150px;height:14px"></i>
+    <i class="blk" style="left:20px;top:342px;width:320px;height:4px"></i>
+    <i class="blk" style="left:20px;top:356px;width:120px;height:10px"></i>
+    <i class="blk" style="left:20px;top:392px;width:80px;height:16px"></i>
+    <i class="blk" style="left:240px;top:388px;width:100px;height:22px"></i>
+    <i class="blk" style="left:20px;top:438px;width:190px;height:14px"></i>
+  </div>
+  <div id="bodyMini" style="opacity:0">
+    <i class="blk" style="left:20px;top:80px;width:28px;height:28px;border-radius:14px;background:#E2D3AE"></i>
+    <i class="blk" style="left:56px;top:80px;width:140px;height:28px"></i>
+    <i class="blk" style="left:20px;top:118px;width:320px;height:4px"></i>
+    <i class="blk" style="left:20px;top:134px;width:60px;height:20px;border-radius:10px"></i>
+    <i class="blk" style="left:88px;top:138px;width:70px;height:12px"></i>
+  </div>
+
+  <div id="tog"><div class="clip">
+    <div class="lay" id="lMini"><span class="ti" id="iMini"><svg class="s" viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg></span>展开</div>
+    <div class="lay" id="lPanel"><span class="ti" id="iPanel"><svg class="s" viewBox="0 0 16 16"><path d="M13.5 6.5h-4v-4M9.5 6.5l4.5-4.5M2.5 9.5h4v4M6.5 9.5L2 14"/></svg></span>迷你悬窗</div>
+  </div></div>
+
+  <div id="settings">
+    <div class="row">月薪<i></i></div><div class="row">计薪天数<i></i></div><div class="row">上下班<i></i></div>
+    <div class="row">午休<i></i></div><div class="row">工作日<i></i></div><div class="row">心愿<i></i></div>
+    <div class="sbtns"><div id="bCancel">取消</div><div id="bSave">保存</div></div>
+  </div>
+</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let cur = "A", view = "panel", origin = "panel", busy = false;
+const V = () => VARIANTS[cur];
+
+// ---------- one engine for every button ----------
+const PROP = { bg: "backgroundColor", bd: "borderColor", fg: "color", o: "opacity", s: "scale", r: "rotation", x: "x", y: "y" };
+const PAINT = ["bg", "bd", "fg", "o"];
+const css = (props, keep) => Object.fromEntries(Object.entries(props).filter(([k]) => keep(k)).map(([k, v]) => [PROP[k], v]));
+function tweenPart(tl, el, props, t, at) {
+  const move = css(props, k => !PAINT.includes(k)), paint = css(props, k => PAINT.includes(k));
+  if (Object.keys(move).length) tl.to(el, { ...move, duration: t.d, ease: t.e }, at);
+  if (Object.keys(paint).length) tl.to(el, { ...paint, duration: t.d, ease: t.ce || t.e }, at);
+}
+function look(b) {
+  const d = V()[b.kind], L = structuredClone(d[b.st]);
+  const add = o => { if (!o) return; if (b.st in o) o = o[b.st]; for (const p in o) Object.assign(L[p], o[p]); };
+  if (b.hover) add(d.hover);
+  if (b.down) add(d.press);
+  return L;
+}
+function setSwap(b, v) { if (b.swap) { b.swap[0].style.visibility = v ? "hidden" : "visible"; b.swap[1].style.visibility = v ? "visible" : "hidden"; } }
+function kill(b) { if (b.tl) b.tl.kill(); b.tl = null; b.changing = false; }
+function snap(b) {                               // jump to the current look, no motion
+  kill(b); const L = look(b);
+  for (const p in b.parts) if (L[p]) gsap.set(b.parts[p], css(L[p], () => true));
+  setSwap(b, L.swap);
+}
+function settle(b, t) {                          // pointer feedback: tween straight to the current look
+  kill(b); const L = look(b), tl = b.tl = gsap.timeline();
+  for (const p in b.parts) if (L[p]) tweenPart(tl, b.parts[p], L[p], t, 0);
+  setSwap(b, L.swap);
+}
+function change(b, spec) {                       // state change: tracks, then settle; hover changes wait for the end
+  kill(b); const L = look(b), hov = b.hover;
+  const tl = b.tl = gsap.timeline({ onComplete: () => {
+    b.changing = false; b.tl = null;
+    if (b.hover !== hov) settle(b, b.hover ? V().t.enter : V().t.leave);
+  } });
+  b.changing = true;
+  for (const p in b.parts) {
+    let at = 0; const end = {};
+    for (const k of spec.tracks?.[p] || []) { if (k.to) { tweenPart(tl, b.parts[p], k.to, k, at); Object.assign(end, k.to); } at += k.d; }
+    const endsAt = k => k in end ? end[k] : gsap.getProperty(b.parts[p], PROP[k]);
+    if (!L[p] || Object.keys(L[p]).every(k => endsAt(k) === L[p][k])) continue;  // already ends on the look
+    if (end.o === 0 && L[p].o === 0) tl.set(b.parts[p], css(L[p], () => true), at); // hidden: reset without motion
+    else tweenPart(tl, b.parts[p], L[p], spec.settle, at);
+  }
+  if ("swap" in L) tl.call(setSwap, [b, L.swap], spec.swapAt || 0);
+}
+
+const BTN = {};
+// press = pointer down on the button; leaving while pressed cancels; release inside = click
+function button(name, el, kind, st, parts, onClick, blocked = () => false) {
+  const b = BTN[name] = { kind, st, parts, hover: false, down: false, changing: false, tl: null };
+  const svgs = el.querySelectorAll(".icon svg");
+  b.swap = svgs.length === 2 ? [...svgs] : null;
+  el.onpointerenter = () => { b.hover = true; if (!b.changing) settle(b, V().t.enter); };
+  el.onpointerleave = () => { const was = b.down; b.hover = b.down = false; if (!b.changing) settle(b, was ? V().t.up : V().t.leave); };
+  el.onpointerdown = () => { if (blocked()) return; b.down = true; settle(b, V().t.down); };
+  el.onpointerup = () => { if (!b.down) return; b.down = false; if (blocked() || !onClick) return settle(b, V().t.up); onClick(b); };
+  return b;
+}
+const iconParts = el => ({ plate: el.querySelector(".plate"), icon: el.querySelector(".icon") });
+
+const pin = button("pin", $("pin"), "pin", "off", iconParts($("pin")), b => {
+  b.st = b.st === "on" ? "off" : "on"; change(b, V().pin[b.st === "on" ? "toOn" : "toOff"]); showState();
+});
+const knobs = [...$("gear").querySelectorAll("circle")];
+const gear = button("gear", $("gear"), "gear", "off", { ...iconParts($("gear")), k0: knobs[0], k1: knobs[1], k2: knobs[2] },
+  () => view === "settings" ? closeSettings() : openSettings(), () => busy);
+button("close", $("close"), "close", "off", iconParts($("close")));
+const tog = button("tog", $("tog"), "toggle", "panel",
+  { plate: $("tog"), lMini: $("lMini"), lPanel: $("lPanel"), iMini: $("iMini"), iPanel: $("iPanel") },
+  () => go(view === "mini" ? "panel" : "mini"), () => busy);
+// the knobs' fill hides the slider line under them, so it always matches the plate behind
+const gearPlate = $("gear").querySelector(".plate");
+gsap.ticker.add(() => { const c = gearPlate.style.backgroundColor || BG; knobs.forEach(k => k.style.fill = c); });
+
+// ---------- views ----------
+const WIPE_OUT = "inset(0 0 100% 0)", WIPE_IN = "inset(0 0 0% 0)";
+function go(to) {
+  busy = true; tog.st = to;
+  change(tog, V().toggle[to === "panel" ? "toPanel" : "toMini"]);
+  const [out, inn] = to === "panel" ? ["#bodyMini", "#bodyPanel"] : ["#bodyPanel", "#bodyMini"];
+  gsap.timeline({ onComplete: () => { busy = false; showState(); } })
+    .to("#win", { height: VIEW[to], duration: VIEW.d, ease: VIEW.e }, 0)
+    .to(out, { opacity: 0, duration: VIEW.fade, ease: VIEW.fadeE }, 0)
+    .to(inn, { opacity: 1, duration: VIEW.fade, ease: VIEW.fadeE }, VIEW.d - VIEW.fade);
+  view = to; showState();
+}
+function openSettings() {
+  busy = true; origin = view; gear.st = "on"; change(gear, V().gear.toOn);
+  gsap.set("#settings", { visibility: "visible", clipPath: WIPE_OUT });
+  gsap.timeline({ onComplete: () => { busy = false; showState(); } })
+    .to("#win", { height: VIEW.panel, duration: VIEW.d, ease: VIEW.e }, 0)
+    .to("#settings", { clipPath: WIPE_IN, duration: VIEW.d, ease: VIEW.e }, 0);
+  view = "settings"; showState();
+}
+function closeSettings() {
+  if (busy || view !== "settings") return;
+  busy = true; gear.st = "off"; change(gear, V().gear.toOff);
+  gsap.timeline({ onComplete: () => { busy = false; gsap.set("#settings", { visibility: "hidden" }); showState(); } })
+    .to("#settings", { clipPath: WIPE_OUT, duration: VIEW.d, ease: VIEW.e }, 0)
+    .to("#win", { height: VIEW[origin], duration: VIEW.d, ease: VIEW.e }, 0);
+  view = origin; showState();
+}
+function showState() {
+  const v = { mini: "迷你悬窗", panel: "展开面板", settings: "设置（来自" + (origin === "mini" ? "迷你悬窗" : "展开面板") + "）" }[view];
+  $("state").textContent = `视图：${v} · 置顶：${pin.st === "on" ? "开" : "关"}${busy ? " · 切换中" : ""}`;
+}
+
+// ---------- controls ----------
+const radio = (sel, fn) => document.querySelectorAll(sel).forEach(x => x.onclick = () => {
+  document.querySelectorAll(sel).forEach(y => y.classList.toggle("on", y === x)); fn(x); });
+function useVariant(k) {
+  cur = k; $("idea").textContent = `${V().name}：${V().idea}`;
+  gsap.set(".plate", { borderRadius: V().plate.radius });
+  Object.values(BTN).forEach(b => {          // a part the new variant does not move must not keep the old one's offsets
+    kill(b); b.down = false; gsap.set(Object.values(b.parts), { clearProps: "transform" }); snap(b); });
+}
+radio("[data-v]", x => useVariant(x.dataset.v));
+radio("[data-z]", x => $("stage").style.zoom = x.dataset.z);
+$("slow").onclick = () => { const on = $("slow").classList.toggle("on"); gsap.globalTimeline.timeScale(on ? 0.25 : 1); };
+$("bCancel").onclick = $("bSave").onclick = closeSettings;
+
+document.querySelector('[data-v="A"]').click();
+document.querySelector('[data-z="1.5"]').click();
+showState();
+window.dbg = () => ({ view, busy, pin: pin.st, gear: gear.st, tog: tog.st, changing: Object.values(BTN).map(b => b.changing) });
+</script>

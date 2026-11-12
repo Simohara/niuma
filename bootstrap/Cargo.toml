@@ -1,0 +1,23 @@
+[package]
+name = "niuma-bootstrap"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Built on its own by tools/pack.py. It has no standard library, so it shares neither the workspace's
+# profiles nor its dependencies.
+[workspace]
+
+# The same icon and name as niuma.exe (build.rs).
+[build-dependencies]
+winresource = "0.1"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

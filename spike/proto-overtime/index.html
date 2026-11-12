@@ -1,0 +1,642 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>牛马鼓励器 · 加班提问、加班中、愤怒状态、设置页两项</title>
+<link rel="icon" href="data:,">
+<script src="../proto-morph/node_modules/gsap/dist/gsap.min.js"></script>
+<script>
+// ======================================================================================
+// Every motion number lives here; the code below only reads it. This is what gets ported (ticket 31).
+// Units: px (DIP), seconds, degrees.
+// ======================================================================================
+const POP = { up: 0.12, down: 0.4 };                 // the shipped pop: 1 -> peak on power2.out, back on back.out(3)
+const JUMP = {                                        // the capsule, when the question comes up
+  A: { idea: "弹一下：和下班彩蛋同一个弹法，放大到 1.18 再弹回。", peak: 1.18 },
+  B: { idea: "蹦起来：整个胶囊跳起 9px，落下时弹两下。", y: -9, up: 0.16, upEase: "power2.out", down: 0.45, downEase: "bounce.out" },
+  C: { idea: "摇头：左右晃三下，越晃越小，像在问你。", deg: [0, -9, 8, -6, 4, 0], d: 0.55, ease: "power1.inOut" },
+};
+const CARD = {                                        // the small card above the window
+  at: 0.15,                                           // it starts this long after the capsule
+  A: { idea: "上浮：和“那几天上班了吗”同一个进出。", in: { y: 8, o: 0, s: 1, d: 0.32, e: "power2.out" }, out: { y: 6, d: 0.18, e: "power2.in" } },
+  B: { idea: "从胶囊那一侧长出来：左下角为轴，从 0.7 倍放大，略微过冲。", in: { y: 12, o: 0, s: 0.7, d: 0.38, e: "back.out(1.7)" }, out: { y: 6, s: 0.9, d: 0.16, e: "power2.in" }, origin: "28px 100%" },
+};
+const EXPAND = {                                      // the multiplier row
+  A: { idea: "长高一行：小框向上长 28px，倍数在下面一排依次浮出。", d: 0.26, e: "power3.out", chip: { y: 4, d: 0.2, each: 0.03, wait: 0.06 } },
+  B: { idea: "原地换：三个按钮向左淡出，同一行换成倍数，小框不变高。", out: { x: -8, d: 0.12, e: "power2.in" }, chip: { x: 10, d: 0.2, each: 0.025 } },
+};
+const ROLL = { out: 0.14, wait: 0.12, in: 0.22, y: 5 };   // the same card changing its question (as the wish text rolls)
+const ANGRY = {                                       // into and out of the angry state
+  A: { idea: "震一下再变脸：内容左右震 0.45 秒，金币掉下去，颜色 0.3 秒换完；退出时金币弹回来。",
+       shake: [0, -6, 6, -5, 5, -3, 3, 0], shakeD: 0.45, coin: { y: 46, deg: 70, d: 0.38, e: "power2.in" }, at: 0.2,
+       color: { d: 0.3, e: "power2.out" }, content: { y: 6, d: 0.25, each: 0.04 }, coinBack: { d: 0.4, e: "back.out(3)" } },
+  B: { idea: "从左到右染过去：新颜色 0.55 秒扫过卡片，文字跟在后面出现；退出时从右扫回来，0.45 秒。",
+       wipe: { d: 0.55, back: 0.45, e: "power3.inOut" }, content: { x: -8, d: 0.3, each: 0.04, wait: 0.2 }, chipAt: 0.45 },
+  C: { idea: "憋红：颜色用 1.2 秒慢慢变，变完胶囊“啪”地盖下来、内容小震一下；退出 0.6 秒淡回去。",
+       color: { d: 1.2, e: "power1.in", back: 0.6, backE: "power1.out" }, content: { d: 0.5, wait: 0.7 },
+       stamp: { from: 1.5, d: 0.35, e: "back.out(2.5)" }, shake: [0, -3, 3, -2, 2, 0], shakeD: 0.3 },
+};
+const IDLE = { every: 8, x: [0, -2.5, 2.5, -2, 2, -1, 0], d: 0.4 };   // while angry: the big number trembles
+</script>
+<style>
+  @font-face { font-family: "NiuUI"; src: url("../../design/fonts/MiSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "NiuUI"; src: url("../../design/fonts/MiSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "NiuUI"; src: url("../../design/fonts/MiSans-Semibold.ttf"); font-weight: 600 900; }
+  /* as in the app: digits and . : % ¥ inside interface text come out in JetBrains Mono */
+  @font-face { font-family: "NiuUI"; src: url("../../design/fonts/JetBrainsMonoNL-Regular.ttf"); font-weight: 400; unicode-range: U+30-39, U+2E, U+3A, U+25, U+A5; }
+  @font-face { font-family: "NiuUI"; src: url("../../design/fonts/JetBrainsMonoNL-Medium.ttf"); font-weight: 500 900; unicode-range: U+30-39, U+2E, U+3A, U+25, U+A5; }
+  @font-face { font-family: "JBM"; src: url("../../design/fonts/JetBrainsMonoNL-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "JBM"; src: url("../../design/fonts/JetBrainsMonoNL-Medium.ttf"); font-weight: 500 900; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { min-height: 100%; font-family: "NiuUI", sans-serif; background: #d9d6d0; color: #1E1E1E; }
+  #ctl { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 7px 14px; background: #fff; border-bottom: 1px solid #ccc; font-size: 12.5px; z-index: 30; }
+  #ctl button { height: 25px; padding: 0 9px; border: 1px solid #bbb; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+  #ctl button.on { background: #1F4A31; border-color: #1F4A31; color: #fff; }
+  #ctl button.go { border-color: #8A5A2B; color: #8A5A2B; font-weight: 600; }
+  #ctl b { margin-left: 10px; }
+  #ctl .br { flex-basis: 100%; height: 0; }
+  #ctl .grp { display: none; flex-wrap: wrap; gap: 5px; align-items: center; flex-basis: 100%; }
+  #ctl .grp.on { display: flex; }
+  #idea { flex-basis: 100%; color: #3A3A3A; line-height: 1.6; }
+  #stage { display: flex; flex-wrap: wrap; gap: 28px; justify-content: center; align-items: flex-end; padding: 6px 12px 40px; }
+  .slot { position: relative; height: 96px; }
+  .win { position: relative; width: 360px; overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 1px rgba(0,0,0,.18), 0 12px 32px rgba(0,0,0,.28); }
+  .body { position: absolute; inset: 0; }
+  .abs { position: absolute; white-space: nowrap; line-height: 1.3; }
+  .mono { font-family: "JBM", monospace; }
+  .muted { color: #6B6B6B; }
+  .title { position: absolute; left: 0; top: 0; width: 360px; height: 56px; border-bottom: 1px solid rgba(0,0,0,.08); z-index: 5; }
+  .title img { position: absolute; left: 20px; top: 12px; width: 32px; height: 32px; border-radius: 8px; }
+  .title .name { left: 62px; top: 16px; font-size: 17px; font-weight: 700; }
+  .ico { position: absolute; top: 19px; width: 17px; height: 17px; }
+  svg.s { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .tsep { position: absolute; left: 306px; top: 19px; width: 1px; height: 18px; background: rgba(0,0,0,.15); }
+  .card { position: absolute; overflow: hidden; }
+  .wipe { position: absolute; inset: 0; }
+  .chip { position: absolute; display: inline-flex; align-items: center; gap: .4em; height: 1.75em; padding: 0 .7em 0 .6em; border-radius: .875em; font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer; }
+  .chip i { width: .45em; height: .45em; border-radius: 50%; background: currentColor; flex: none; }
+  .amt { position: absolute; display: flex; align-items: baseline; line-height: 1; font-weight: 700; font-family: "JBM"; }
+  .coin { position: absolute; }
+  .coin img { width: 100%; height: 100%; display: block; }
+  .bar { position: absolute; border-radius: 3px; overflow: hidden; display: flex; }
+  .bar > i { display: block; height: 100%; flex: none; }
+  .cd { display: flex; align-items: center; gap: .3em; }
+  .cd svg { width: 1.05em; height: 1.05em; }
+  .btn { position: absolute; display: flex; align-items: center; gap: 6px; justify-content: center; border: 1px solid #D2D1CF; border-radius: 8px; background: #F9F8F6; font-size: 12px; }
+  .btn svg { width: 14px; height: 14px; }
+  .track { position: absolute; height: 4px; border-radius: 2px; background: rgba(0,0,0,.12); }
+  .track > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
+  .side { position: absolute; right: 20px; text-align: right; white-space: nowrap; line-height: 16px; }
+  .stats { position: absolute; left: 16px; right: 16px; top: 80px; height: 42px; display: grid; grid-template-columns: 1fr 1fr 1fr; border-top: 1px solid rgba(255,255,255,.14); padding-top: 9px; }
+  .stats > div { padding-left: 10px; border-left: 1px solid rgba(255,255,255,.14); white-space: nowrap; }
+  .stats > div:first-child { padding-left: 0; border-left: 0; }
+  .stats small { display: block; font-size: 10.5px; line-height: 13px; color: rgba(255,255,255,.6); }
+  .stats b { display: block; font-size: 12.5px; line-height: 18px; font-weight: 500; color: #fff; }
+  #tip { position: absolute; z-index: 9; padding: 6px 9px; border-radius: 6px; background: #1E1E1E; color: #fff; font-size: 12px; line-height: 18px; white-space: nowrap; pointer-events: none; visibility: hidden; }
+  .cap { text-align: center; font-size: 12px; color: #555; margin-top: 10px; }
+  /* the small card: the geometry of the shipped one (316 wide, 8 above the window, 52 high in one row, 80 in two) */
+  .qc { position: absolute; left: 22px; bottom: 8px; width: 316px; border-radius: 14px; background: #FFFDFA; border: 1px solid rgba(0,0,0,.10); box-shadow: 0 3px 10px rgba(0,0,0,.09); overflow: hidden; }
+  .qc.narrow { width: auto; }
+  .qc .r1 { height: 50px; display: flex; align-items: center; padding: 0 11px 0 14px; gap: 4px; }
+  .qc.two .r1 { height: 42px; }
+  .qc .r2 { height: 36px; display: flex; align-items: flex-start; justify-content: flex-end; padding: 0 11px 0 14px; gap: 3px; overflow: hidden; }
+  .qc .q { font-size: 13px; font-weight: 600; white-space: nowrap; margin-right: auto; padding-right: 6px; }
+  .qc .q.mu { font-weight: 400; color: #6B6B6B; }
+  .qc .b { height: 28px; padding: 0 12px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; cursor: pointer; white-space: nowrap; color: #3A3A3A; flex: none; }
+  .qc .b:hover, .qc .c:hover { background: rgba(0,0,0,.06); }
+  .qc .b.pri { background: #1F4A31; color: #fff; font-weight: 600; }
+  .qc .r1.tight .b { padding: 0 8px; } .qc .r1.tight .q { padding-right: 0; }
+  .qc .split { display: flex; gap: 1px; flex: none; }
+  .qc .split .b:first-child { border-radius: 8px 0 0 8px; padding-right: 9px; }
+  .qc .split .caret { border-radius: 0 8px 8px 0; padding: 0 7px; }
+  .qc .b svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .qc .bk { padding: 0 7px; margin-right: auto; }
+  .qc .c { height: 28px; padding: 0 6px; border-radius: 7px; display: grid; place-items: center; font: 400 12.5px "NiuUI"; cursor: pointer; white-space: nowrap; color: #3A3A3A; background: rgba(0,0,0,.045); flex: none; }
+  .qc .c.on { background: #1F4A31; color: #fff; font-weight: 600; }
+  .qc .drain { position: absolute; left: 14px; right: 14px; bottom: 0; height: 2px; }
+  .qc .drain i { display: block; height: 100%; background: rgba(31,74,49,.4); transform-origin: 0 50%; border-radius: 1px; }
+  /* settings */
+  #set { position: absolute; left: 0; top: 56px; width: 360px; height: 416px; background: #F7F6F3; }
+  .row { margin: 0 20px; display: grid; grid-template-columns: 72px 1fr; align-items: center; border-bottom: 1px solid rgba(0,0,0,.07); font-size: 13px; }
+  .row > label { color: #3A3A3A; }
+  .ctrl { display: flex; align-items: center; gap: 8px; }
+  .field { position: relative; display: inline-flex; align-items: center; height: 28px; border: 1px solid rgba(0,0,0,.15); border-radius: 6px; background: rgba(255,255,255,.55); flex: none; padding: 0 10px; font-size: 13px; }
+  .field .suf { position: absolute; right: 10px; color: #9A9A9A; font-size: 12px; }
+  .dash { color: #9A9A9A; }
+  .day, .seg { height: 28px; border-radius: 7px; display: grid; place-items: center; font-size: 12px; background: rgba(255,255,255,.55); color: #1E1E1E; border: 1px solid rgba(0,0,0,.15); flex: none; cursor: pointer; }
+  .day { width: 28px; } .seg { padding: 0 10px; }
+  .day.on, .seg.on { background: #1F4A31; color: #fff; border-color: #1F4A31; }
+  .tog { width: 32px; height: 18px; border-radius: 9px; background: rgba(0,0,0,.14); position: relative; flex: none; }
+  .tog::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+  .tog.on { background: #1F4A31; } .tog.on::after { left: 16px; }
+  .cyc { justify-content: space-between; gap: 6px; cursor: pointer; }
+  .cyc svg { width: 9px; height: 12px; fill: none; stroke: #9A9A9A; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  .small .field, .small .day, .small .seg { height: 26px; } .small .day { width: 26px; }
+  #sband { position: absolute; left: 0; top: 360px; width: 360px; height: 56px; }
+  .sbtns { position: absolute; right: 20px; top: 8px; display: flex; gap: 4px; }
+  .sbtns > div { height: 32px; padding: 0 18px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; }
+</style>
+
+<div id="ctl">
+  <b style="margin-left:0">场景</b>
+  <button data-scene="before">未开工</button><button data-scene="working">搬砖中</button><button data-scene="lunch">回血中</button><button data-scene="after">已收工</button>
+  <button data-scene="off">躺平中（周六）</button><button data-scene="restwork">周六改成上班 ×2</button><button data-scene="ot">加班中</button><button data-scene="unpaid">做慈善</button>
+  <b>速度</b><button id="slow">慢放 0.25×</button>
+  <b>缩放</b><button data-z="0.8">0.8×</button><button data-z="1">1×</button><button data-z="1.5">1.5×</button>
+  <span class="br"></span>
+  <b style="margin-left:0">要挑的</b>
+  <button data-tab="1">① 到点提问</button><button data-tab="2">② 小框内容</button><button data-tab="3">③ 加班中</button><button data-tab="4">④ 愤怒状态</button><button data-tab="5">⑤ 设置页</button>
+  <span class="muted" style="margin-left:10px">窗口里的胶囊可以点，小框上的按钮都能点</span>
+  <span class="br"></span>
+  <span class="grp" data-g="1">
+    <b style="margin-left:0">胶囊</b><button data-v="jump:A">A 弹一下</button><button data-v="jump:B">B 蹦起来</button><button data-v="jump:C">C 摇头</button>
+    <b>小框进出</b><button data-v="card:A">A 上浮</button><button data-v="card:B">B 从胶囊长出</button>
+    <b>停留</b><button data-v="stay:5">5 秒</button><button data-v="stay:8">8 秒</button><button data-v="stay:12">12 秒</button>
+    <b>剩余时间</b><button data-v="line:on">底下一条细线</button><button data-v="line:off">不显示</button>
+    <button class="go" id="playAsk">重播</button>
+  </span>
+  <span class="grp" data-g="2">
+    <b style="margin-left:0">上次选的</b><button data-v="mem:none">没选过</button><button data-v="mem:1.5">加班费 ×1.5</button><button data-v="mem:unpaid">白干</button>
+    <b>怎么突出</b><button data-v="memv:A">A 顶到最前变实心</button><button data-v="memv:B">B 倍数直接摊开</button>
+    <b>倍数展开</b><button data-v="exp:A">A 长高一行</button><button data-v="exp:B">B 原地换</button>
+    <span class="br"></span>
+    <b style="margin-left:0">调休接着问</b><button data-v="chain:A">A 收回再出</button><button data-v="chain:B">B 原地换字</button><button class="go" id="playSwap">重播：明天调休</button>
+    <b>点胶囊的框</b><button data-v="act:A">A 整宽带状态名</button><button data-v="act:B">B 只包住按钮</button>
+  </span>
+  <span class="grp" data-g="3">
+    <b style="margin-left:0">样子</b><button data-v="ot:A">A 只换胶囊和每秒</button><button data-v="ot:B">B 多出一段金色</button><button data-v="ot:C">C 卡片换成金棕</button>
+  </span>
+  <span class="grp" data-g="4">
+    <b style="margin-left:0">样子</b><button data-v="ang:A">A 红账单</button><button data-v="ang:B">B 黑脸</button><button data-v="ang:C">C 只红一点</button>
+    <b>进退</b><button data-v="angIn:A">A 震一下</button><button data-v="angIn:B">B 染过去</button><button data-v="angIn:C">C 憋红</button>
+    <button class="go" id="angIn">进入</button><button class="go" id="angOut">退出</button>
+    <b>发作</b><button data-v="idle:on">每 8 秒抖一下</button><button data-v="idle:off">不动</button><button class="go" id="fit">现在抖</button>
+  </span>
+  <span class="grp" data-g="5">
+    <b style="margin-left:0">排法</b><button data-v="set:A">A 十行，行高压到 36</button><button data-v="set:B">B 两个开关并一行，九行 39</button><button data-v="set:C">C 行高不变，两两并行</button>
+  </span>
+  <div id="idea"></div>
+</div>
+
+<div id="stage">
+  <div class="h12"><div class="slot"></div><div class="win" id="mini" style="height:168px;background:#FAF8F7"></div><div class="cap">迷你视图 360×168</div></div>
+  <div class="h12"><div class="slot"></div><div class="win" id="panel" style="height:472px;background:#F7F6F3"></div><div class="cap">面板 360×472</div></div>
+  <div class="h5"><div class="slot"></div><div class="win" id="setwin" style="height:472px;background:#F7F6F3"></div><div class="cap">设置页 360×472</div></div>
+</div>
+
+<script>
+const INK = "#1E1E1E", MUTED = "#6B6B6B", BROWN = "#8A5A2B", GREEN = "#1F4A31", GOLD = "#ECC66E";
+const RED = "#B93832", RED_CARD = "#A3322B", RED_INK = "#A02C26", OT_CARD = "#7A5518", BLACK_CARD = "#2B2B2B";
+const A = "../../niuma/assets/";
+const ICON = {
+  pin: '<path d="M10 1.5l4.5 4.5M11.5 3L8 6.5 4.5 6l-1 1 5.5 5.5 1-1L9.5 8 13 4.5M6 10l-4.5 4.5"/>',
+  gear: '<path d="M1.5 4h13M1.5 8h13M1.5 12h13"/><circle cx="5" cy="4" r="1.6" fill="BG"/><circle cx="11" cy="8" r="1.6" fill="BG"/><circle cx="6.5" cy="12" r="1.6" fill="BG"/>',
+  close: '<path d="M2.5 2.5l11 11M13.5 2.5l-11 11"/>',
+  out: '<path d="M9.5 2.5h-6v11h6"/><path d="M6.5 8h8M11.5 5l3 3-3 3"/>',
+  expand: '<path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/>',
+  collapse: '<path d="M13.5 6.5h-4v-4M9.5 6.5l4.5-4.5M2.5 9.5h4v4M6.5 9.5L2 14"/>',
+};
+const svg = (d, style = "") => `<svg class="s" viewBox="0 0 16 16" style="${style}">${d}</svg>`;
+const title = bg => `
+  <div class="title" style="background:${bg}">
+    <img src="${A}app-icon.png">
+    <span class="abs name">牛马鼓励器</span>
+    <span class="ico" style="left:250px">${svg(ICON.pin)}</span>
+    <span class="ico" style="left:280px">${svg(ICON.gear.replaceAll("BG", bg))}</span>
+    <span class="tsep"></span>
+    <span class="ico" style="left:323px">${svg(ICON.close)}</span>
+  </div>`;
+const shared = c => `
+  <span class="chip" style="left:20px;top:${c.chipY - c.chipFs * 0.875}px;font-size:${c.chipFs}px"><i></i><span class="chipTxt"></span></span>
+  <div class="coin" style="left:${c.coin[0]}px;top:${c.coin[1]}px;width:${c.coin[2]}px;height:${c.coin[2]}px"><img src="${A}coin.png"></div>
+  <div class="amt" style="top:${c.base - c.int * 0.82}px">${c.cur}<span class="aInt" style="font-size:${c.int}px"></span><span class="aDec" style="font-size:${c.dec}px"></span></div>
+  <div class="bar" style="${c.bar}"><i class="fill"></i><i class="fill2"></i></div>
+  <span class="abs mono pct" style="${c.pct}"></span>`;
+
+document.getElementById("mini").innerHTML = title("#FAF8F7") + `<div class="body">
+  <div class="card" style="left:0;top:56px;width:360px;height:112px"></div>` + shared({
+    chipY: 142, chipFs: 12, coin: [20, 79, 28], base: 100, cur: "", int: 34, dec: 34,
+    bar: "left:20px;top:110px;width:320px;height:4px", pct: `right:20px;top:${101 - 13 * 0.65}px;font-size:13px` }) + `
+  <div class="side"></div>
+  <span class="abs cd" style="top:${142 - 13 * 0.65}px;font-size:13px"></span>
+  <div class="btn" style="left:256px;bottom:12px;width:84px;height:28px">${svg(ICON.expand)}展开</div></div>`;
+
+document.getElementById("panel").innerHTML = title("#F7F6F3") + `<div class="body">
+  <span class="abs dateTxt" style="left:20px;top:68px;font-size:12.5px;color:#3A3A3A"></span>
+  <span class="abs mono clock" style="right:20px;top:68px;font-size:12.5px;color:#3A3A3A"></span>
+  <span class="abs mono cd" style="right:20px;top:${108 - 22 * 0.65}px;font-size:22px;font-weight:500"></span>
+  <div class="track" style="left:20px;top:132px;width:320px;background:rgba(0,0,0,.14)"></div>
+  <div class="track tlDone" style="left:20px;top:132px;background:${GREEN}"></div>
+  <div class="track tlOt" style="top:132px;background:#C8962E;border-radius:0 2px 2px 0"></div>
+  <div class="track tlLunch" style="top:132px;background:rgba(247,246,243,.7);border-radius:0"></div>
+  <div style="position:absolute;left:20px;top:128px;width:1.5px;height:12px;background:${MUTED}"></div>
+  <div class="tlEnd" style="position:absolute;top:128px;width:1.5px;height:12px;background:${MUTED}"></div>
+  <div class="tlNow" style="position:absolute;top:129px;width:10px;height:10px;border-radius:50%;border:2px solid #F7F6F3;margin-left:-5px"></div>
+  <span class="abs mono muted" style="left:20px;top:141px;font-size:11px">09:55</span>
+  <span class="tlLunchIco" style="position:absolute;top:142px;width:14px;height:14px;color:#8E8E8E">${svg('<path d="M1.5 8.5h13a6.5 5.5 0 0 1-13 0zM5.5 14.5h5M9 1.5L6.5 6M13.5 2.5L9 6.5"/>')}</span>
+  <span class="abs mono muted tlEndLbl" style="top:141px;font-size:11px">19:00</span>
+  <span class="abs mono tlNowLbl" style="right:20px;top:141px;font-size:11px;color:#7A5518"></span>
+  <div class="card" style="left:20px;top:164px;width:320px;height:136px;border-radius:12px">
+    <span class="abs speed" style="left:16px;top:74.5px;font-size:11.5px"></span>
+    <span class="abs hDone" style="left:16px;top:110px;font-size:11px;color:rgba(255,255,255,.7)"></span>
+    <span class="abs mono hTot" style="right:16px;top:110px;font-size:11px;color:rgba(255,255,255,.7)">7.58h</span>
+    <span class="abs angL" style="left:16px;top:101px;font-size:12px;color:rgba(255,255,255,.9)"></span>
+    <span class="abs angR" style="right:16px;top:101px;font-size:12px;color:rgba(255,255,255,.9)"></span>
+    <div class="stats"></div>
+  </div>` + shared({
+    chipY: 108, chipFs: 14, coin: [278, 180, 46], base: 215, cur: '<span class="aCur" style="font-size:18px;color:#fff;margin-right:4px">¥</span>',
+    int: 40, dec: 28, bar: "left:36px;top:262px;width:288px;height:6px", pct: `right:36px;top:${246 - 13 * 0.65}px;font-size:13px;font-weight:700` }) + `
+  <span style="position:absolute;left:20px;top:312px;width:16px;height:16px">${svg('<rect x="1.8" y="5.5" width="12.4" height="3.2" rx=".8"/><path d="M3 8.7v5.8h10V8.7M8 5.5v9M8 5.5C6.6 2.6 3.9 2.7 4.3 4.4 4.6 5.5 8 5.5 8 5.5zM8 5.5c1.4-2.9 4.1-2.8 3.7-1.1C11.4 5.5 8 5.5 8 5.5z"/>')}</span>
+  <span class="abs" style="left:42px;top:311px;font-size:13.5px">颈椎按摩仪</span>
+  <span class="abs mono" style="right:20px;top:311.5px;font-size:12.5px;color:${BROWN}">¥2500.00</span>
+  <div class="track" style="left:20px;top:341px;width:302px"><i style="width:50%;background:${BROWN}"></i></div>
+  <svg style="position:absolute;left:326px;top:331px;width:14px;height:15px;fill:${BROWN};stroke:${BROWN};stroke-width:1.2" viewBox="0 0 14 15"><path d="M1 14.5 V1.6 C3 0.4 5 0.8 7 1.8 C9 2.8 11 3 12.5 2.2 V9.4 C11 10.2 9 10 7 9 C5 8 3 7.6 1 8.8 Z"/></svg>
+  <span class="abs muted" style="left:20px;top:353px;font-size:11.5px">11 小时 22 分 30 秒</span>
+  <div style="position:absolute;left:20px;right:20px;top:380px;height:1px;background:rgba(0,0,0,.08)"></div>
+  <span class="abs" style="left:20px;top:394px;font-size:14px;font-weight:500">本月窝囊费</span>
+  <span class="mInfo" style="position:absolute;left:98px;top:396.5px;width:14px;height:14px;color:#9A9A9A">${svg('<circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.8v.1"/>')}</span>
+  <span class="abs mono month" style="right:20px;top:389px;font-size:23px;font-weight:700"></span>
+  <span style="position:absolute;left:20px;top:439px;width:14px;height:14px;color:${MUTED}">${svg('<circle cx="8" cy="9" r="5.8"/><path d="M8 6v3l2 1.5M6.5 1.8h3M8 1.8v1.4"/>')}</span>
+  <span class="abs mono" style="left:39px;top:436.5px;font-size:14px">¥109.89</span>
+  <div style="position:absolute;left:106px;top:436px;width:1px;height:20px;background:rgba(0,0,0,.12)"></div>
+  <span style="position:absolute;left:122px;top:439px;width:14px;height:14px;color:${MUTED}">${svg('<rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6h12M5.5 9.5l1.7 1.7 3.3-3.3"/>')}</span>
+  <span class="abs mono" style="left:141px;top:436.5px;font-size:14px">¥833.33</span>
+  <div class="btn" style="left:256px;bottom:12px;width:84px;height:28px">${svg(ICON.collapse)}收起</div>
+  <div id="tip"></div></div>`;
+
+// ---------- the sample day: 09:55–19:00, lunch 12:00–13:30, ¥20000 over 24 days ----------
+const hm = (h, m) => h * 3600 + m * 60, pad = n => String(n).padStart(2, "0");
+const hms = s => [s / 3600 | 0, s % 3600 / 60 | 0, s % 60 | 0].map(pad).join(":");
+const dur = s => `${s / 3600 | 0} 小时 ${s % 3600 / 60 | 0} 分`;
+const START = hm(9, 55), END = hm(19, 0), L0 = hm(12, 0), L1 = hm(13, 30), WORK = END - START - (L1 - L0), DAILY = 833.33, RATE = DAILY / WORK;
+const MONTH_BEFORE = 7272.29, MONTH_UNPAID = 19040;                  // before today: money, and 5 h 17 m 20 s unpaid
+const worked = t => { const c = Math.min(END, Math.max(START, t)); return c - START - (Math.min(L1, Math.max(L0, c)) - L0); };
+const MULTS = [1, 1.25, 1.35, 1.5, 2, 3];
+const SCENES = {
+  before: { clock: hm(9, 12) }, working: { clock: hm(15, 0) }, lunch: { clock: hm(12, 40) }, after: { clock: END + 5 },
+  off: { clock: hm(10, 40), sat: true }, restwork: { state: "working", clock: hm(15, 0), sat: true, mult: 2, day: "work" },
+  ot: { clock: hm(20, 12) + 40, mult: 1.5 }, unpaid: { clock: hm(20, 12) + 40 },
+};
+const CHIP = {
+  working: ["搬砖中", "rgba(31,74,49,.12)", GREEN], lunch: ["回血中", "rgba(214,150,40,.18)", "#8A5A10"], before: ["未开工", "rgba(0,0,0,.07)", MUTED],
+  after: ["已收工", "rgba(176,128,40,.16)", "#7A5518"], off: ["躺平中", "rgba(70,95,130,.13)", "#3F5677"],
+  ot: ["加班中", GREEN, "#fff"], unpaid: ["做慈善", "rgba(185,56,50,.14)", RED_INK],
+};
+// what was chosen sits here as the default of each group
+const V = { jump: "A", card: "B", stay: "12", line: "on", mem: "none", memv: "A", exp: "B", chain: "A", act: "A", ot: "B", ang: "B", angIn: "C", idle: "on", set: "B" };
+const S = {};
+const all = sel => [...document.querySelectorAll(sel)], each = (sel, fn) => all(sel).forEach(fn);
+const $ = (win, sel) => document.querySelector(`#${win} ${sel}`);
+
+function model() {
+  const st = S.state, clock = S.clock0 + S.tick, w = worked(clock), seg = Math.max(0, clock - S.otStart);
+  const m = { st, clock, w, mult: S.mult, e: 0, otMoney: 0, unpaid: 0 };
+  if (st === "ot") { m.base = DAILY; m.e = seg; m.otMoney = seg * RATE * S.mult; m.share = 1; }
+  else if (st === "unpaid") { m.base = S.sat ? 0 : DAILY; m.e = m.unpaid = S.sat ? w : seg; m.share = S.sat ? w / WORK : 1; }
+  else if (st === "after") { m.base = (S.cut ?? DAILY * (S.sat ? S.mult : 1)) + S.extra; m.share = S.cutShare ?? 1; }
+  else if (st === "off") { m.base = 0; m.share = 0; }
+  else { m.base = w * RATE * (S.sat ? S.mult : 1); m.share = w / WORK; }
+  m.earned = m.base + m.otMoney; m.given = m.unpaid * RATE; m.monthUnpaid = MONTH_UNPAID + m.unpaid + S.unpaidDone;
+  m.rate = RATE * (st === "ot" || S.sat ? S.mult : 1);
+  return m;
+}
+const money = v => { const s = v.toFixed(4), i = s.indexOf("."); return [s.slice(0, i), s.slice(i)]; };
+
+// ---------- the resting look of a state ----------
+function rest() {
+  const m = model(), st = m.st, angry = st === "unpaid", ot = st === "ot", look = angry ? V.ang : "", otv = ot ? V.ot : "";
+  const [chipTxt, chipBg, chipFg] = CHIP[st], earning = st === "working" || ot;
+  const cd = st === "before" ? START - m.clock : st === "working" || st === "lunch" ? END - m.clock : 0;
+  const cdHtml = cd ? svg(ICON.out) + `<span>${hms(cd)}</span>` : "";
+  const given = "¥" + m.given.toFixed(2), today = `今天白干 ${dur(m.unpaid)}`, month = `本月白干 ${dur(m.monthUnpaid)}`;
+  const otShare = ot ? m.e / (WORK + m.e) : 0;                       // B: how much of the bar is the overtime stretch
+  const pct = (m.share * 100).toFixed(1).replace("100.0", "100") + "%";
+
+  each(".chipTxt", el => el.textContent = chipTxt);
+  each(".chip", el => { el.style.background = otv === "C" ? OT_CARD : chipBg; el.style.color = chipFg; el.querySelector("i").style.background = ot ? GOLD : ""; });
+
+  // ---- mini ----
+  const redMini = look === "A", sub = redMini ? "rgba(255,255,255,.88)" : MUTED;
+  $("mini", ".card").style.backgroundColor = redMini ? RED_CARD : "#FAF8F7";
+  if (redMini) Object.assign($("mini", ".chip").style, { background: "rgba(255,255,255,.18)", color: "#fff" });
+  coin("mini", look);
+  amount("mini", redMini ? m.given : m.earned, redMini ? 20 : 54, redMini ? "#fff" : look === "B" ? "#9A9A9A" : INK, redMini ? "#fff" : look === "B" ? "#9A9A9A" : INK);
+  bar("mini", !redMini, m.share, otv === "B" ? otShare : 0, "rgba(0,0,0,.12)", otv === "C" ? OT_CARD : "#2B2B2B", "#C8962E");
+  const mp = $("mini", ".pct");
+  mp.innerHTML = look === "A" || look === "B" ? "" : look === "C" ? `<span style="font-family:NiuUI">捐给老板 ${given}</span>` : otv === "B" ? `+¥${m.otMoney.toFixed(2)}` : ot ? `×${m.mult}` : pct;
+  mp.style.color = look === "C" ? RED : ot ? "#7A5518" : MUTED; mp.style.fontWeight = ot ? 700 : 400;
+  const side = $("mini", ".side");
+  side.style.top = "76px"; side.style.fontSize = "11.5px";
+  side.innerHTML = look === "A" ? `<span style="color:${sub}">${today}<br>${month}</span>` :
+    look === "B" ? `<span style="color:${RED}">捐给老板 ${given}</span><br><span style="color:${MUTED}">${month}</span>` : "";
+  const mc = $("mini", ".cd");
+  mc.innerHTML = look === "A" ? `捐给老板 <span class="mono">↓ ¥${RATE.toFixed(4)}/s</span>` : angry ? today : ot ? `<span class="mono">+${hms(m.e)}</span>` : cdHtml.replace("<span>", '<span class="mono">');
+  mc.style.color = ot ? "#7A5518" : sub; mc.style.left = (20 + $("mini", ".chip").offsetWidth + 8) + "px";
+
+  // ---- panel ----
+  const sat = S.sat, pc = $("panel", ".card");
+  $("panel", ".dateTxt").innerHTML = (sat ? "2026.11.14 周六" : "2026.11.11 周三") + (st === "off" && sat ? `<span class="muted">　休息日 · 别回消息</span>` : "");
+  $("panel", ".clock").textContent = hms(m.clock);
+  const pcd = $("panel", ".cd");
+  pcd.innerHTML = angry || ot ? `+${hms(m.e)}` : cdHtml; pcd.style.color = angry ? RED_INK : ot ? "#7A5518" : INK;
+  pc.style.backgroundColor = look === "A" ? RED_CARD : look === "B" ? BLACK_CARD : otv === "C" ? OT_CARD : GREEN;
+  coin("panel", look);
+  amount("panel", look === "A" ? m.given : m.earned, 36, look === "B" ? "rgba(255,255,255,.55)" : "#fff",
+    look === "A" ? "#F6C1B9" : look === "B" ? "rgba(255,255,255,.3)" : look === "C" ? "rgba(255,255,255,.5)" : otv === "C" ? "#F2D38A" : GOLD);
+  $("panel", ".aCur").style.color = look === "B" ? "rgba(255,255,255,.55)" : "#fff";
+  const sp = $("panel", ".speed"), mono = t => `<span class="mono">${t}</span>`;
+  sp.innerHTML = look === "A" ? `捐给老板 · ${mono(`↓ ¥${RATE.toFixed(4)}/s`)}` : look === "B" ? "" : look === "C" ? `${today} · 捐给老板 ${given}` :
+    earning ? mono(`↑ ¥${m.rate.toFixed(4)}/s`) + (m.rate !== RATE ? ` <b class="mono" style="color:${otv === "C" ? "#F2D38A" : GOLD}">×${m.mult}</b>` : "") : "";
+  sp.style.color = look === "C" ? "#FFC9C2" : "rgba(255,255,255,.85)";
+  const bars = look !== "A" && look !== "B";
+  bar("panel", bars, m.share, otv === "B" ? otShare : 0, "rgba(255,255,255,.2)", otv === "C" ? "#fff" : "#F2C46D", "#fff");
+  const pp = $("panel", ".pct");
+  pp.textContent = !bars ? "" : otv === "B" ? `+¥${m.otMoney.toFixed(2)}` : pct; pp.style.color = otv === "B" ? GOLD : "#fff";
+  const hd = $("panel", ".hDone");
+  hd.innerHTML = !bars ? "" : look === "C" ? month : mono(ot ? `7.58h +${(m.e / 3600).toFixed(2)}h` : `${(m.share * WORK / 3600).toFixed(2)}h`);
+  hd.style.color = look === "C" ? "#FFC9C2" : "rgba(255,255,255,.7)";
+  $("panel", ".hTot").style.display = bars ? "" : "none";
+  $("panel", ".angL").textContent = look === "A" ? today : ""; $("panel", ".angR").textContent = look === "A" ? month : "";
+  const stats = $("panel", ".stats"); stats.style.display = look === "B" ? "" : "none";
+  stats.innerHTML = `<div><small>今天白干</small><b>${dur(m.unpaid)}</b></div><div><small>捐给老板</small><b style="color:#FF9A8F">${given}</b></div><div><small>本月白干</small><b>${dur(m.monthUnpaid)}</b></div>`;
+  $("panel", ".month").textContent = "¥" + (MONTH_BEFORE + m.earned).toFixed(2);
+  // the timeline; in overtime B it makes room for the stretch after 19:00
+  const k = otv === "B" ? (END - START) / (m.clock - START) : 1, x = t => 20 + 320 * k * (Math.min(Math.max(t, START), Math.max(END, otv === "B" ? m.clock : END)) - START) / (END - START);
+  const now = st === "off" ? START : m.clock, done = Math.min(x(now), x(END)), col = st === "off" || st === "before" ? "#9A9A9A" : otv === "B" ? "#C8962E" : GREEN;
+  $("panel", ".tlDone").style.width = (done - 20) + "px";
+  Object.assign($("panel", ".tlOt").style, { left: x(END) + "px", width: Math.max(0, x(now) - x(END)) + "px" });
+  Object.assign($("panel", ".tlLunch").style, { left: x(L0) + "px", width: (x(L1) - x(L0)) + "px" });
+  $("panel", ".tlLunchIco").style.left = ((x(L0) + x(L1)) / 2 - 7) + "px";
+  $("panel", ".tlEnd").style.left = (x(END) - 1.5) + "px";
+  Object.assign($("panel", ".tlNow").style, { left: x(now) + "px", background: col });
+  const lbl = $("panel", ".tlEndLbl"); lbl.style.left = k < 1 ? (x(END) - 31) + "px" : ""; lbl.style.right = k < 1 ? "" : "20px";
+  $("panel", ".tlNowLbl").textContent = k < 1 ? hms(m.clock).slice(0, 5) : "";
+  ideas();
+}
+function coin(win, look) { const c = $(win, ".coin"); c.style.display = look === "A" ? "none" : ""; c.style.filter = look === "B" ? "grayscale(1) opacity(.55)" : ""; c.style.rotate = look === "B" ? "18deg" : ""; }
+function amount(win, v, x, intC, decC) {
+  const a = $(win, ".amt"), [i, d] = money(v); a.style.left = x + "px";
+  const ai = a.querySelector(".aInt"), ad = a.querySelector(".aDec"); ai.textContent = i; ad.textContent = d; ai.style.color = intC; ad.style.color = decC;
+}
+function bar(win, show, share, extra, track, fill, fill2) {
+  const b = $(win, ".bar"); b.style.display = show ? "flex" : "none"; b.style.background = track; b.style.gap = extra ? "2px" : "0";
+  Object.assign(b.querySelector(".fill").style, { width: share * (1 - extra) * 100 + "%", background: fill, borderRadius: extra ? "3px 0 0 3px" : "3px" });
+  Object.assign(b.querySelector(".fill2").style, { width: extra * 100 + "%", background: fill2, borderRadius: "0 3px 3px 0" });
+}
+function ideas() {
+  const L = {
+    ot: { A: "加班中 A：卡片不变；胶囊变实心绿、金色的点，每秒后面跟金色的倍数，右上角从 19:00 起往上数。",
+          B: "加班中 B：在 A 之上，进度条和时间轴在 19:00 后面多出一段金色，百分比换成“加班多挣的钱”。",
+          C: "加班中 C：整张卡片换成金棕色（就是“已收工”胶囊的那个棕），其余同 A。" },
+    ang: { A: "愤怒 A 红账单：卡片整块变红，大数字改成“捐给老板”的钱、一秒一秒往上涨；金币没了，今天挣的不再显示。",
+           B: "愤怒 B 黑脸：卡片变黑，今天挣的冻住变灰，金币歪着变灰，每秒那行没了；下面一排三个数：今天白干、捐给老板、本月白干。",
+           C: "愤怒 C 只红一点：卡片还是绿的，只有胶囊和倒计时变红，每秒那行换成白干多久和捐了多少；迷你视图里本月白干只在悬停提示里。" },
+    set: { A: "设置 A：十行都留着，行高从 44 压到 36，输入框 28 → 26；日历、语言各占一行，三个选项直接摆出来。",
+           B: "设置 B：大小周和开机自启并成一行，共九行，行高 39；日历、语言同 A。",
+           C: "设置 C：行高 44 不变，还是八行。两个开关并一行，日历和语言并一行，点一下换下一个。" },
+    memv: { A: "突出 A：上次选的排第一、变实心，一下点完；是倍数时右边带个小箭头，点它改选别的倍数。",
+            B: "突出 B：选过以后小框固定两行，六个倍数直接摊开，上次那个是实心的；每个都是一下点完。" },
+    act: { A: "点胶囊 A：和提问同宽，左边灰字写现在的状态。", B: "点胶囊 B：小框只包住按钮，靠左，在胶囊那一侧。" },
+    chain: { A: "调休 A：答完收回，“还在搬砖？”重新浮出来。", B: "调休 B：小框不动，问句和按钮原地上推换掉。" },
+  };
+  document.getElementById("idea").innerHTML = { 1: [`胶囊 ${V.jump}：${JUMP[V.jump].idea}`, `小框 ${V.card}：${CARD[V.card].idea}　鼠标停在小框上，它就不走。`],
+    2: [L.memv[V.memv], `倍数 ${V.exp}：${EXPAND[V.exp].idea}`, `${L.chain[V.chain]}　${L.act[V.act]}`], 3: [L.ot[V.ot]],
+    4: [L.ang[V.ang], `进退 ${V.angIn}：${ANGRY[V.angIn].idea}`], 5: [L.set[V.set]] }[TAB].join("<br>");
+}
+let TAB = 1;
+function tab(n) {
+  TAB = n; each("[data-tab]", el => el.classList.toggle("on", +el.dataset.tab === n)); each(".grp", el => el.classList.toggle("on", +el.dataset.g === n));
+  each(".h12", el => el.style.display = n === 5 ? "none" : ""); each(".h5", el => el.style.display = n === 5 ? "" : "none"); ideas();
+}
+
+// ---------- the capsule and the card ----------
+const pop = (sel, peak) => gsap.timeline().to(sel, { scale: peak, duration: POP.up, ease: "power2.out" }).to(sel, { scale: 1, duration: POP.down, ease: "back.out(3)" });
+function jump() {
+  const j = JUMP[V.jump]; gsap.killTweensOf(".chip"); gsap.set(".chip", { scale: 1, y: 0, rotation: 0 });
+  if (V.jump === "A") return pop(".chip", j.peak);
+  if (V.jump === "B") return gsap.timeline().to(".chip", { y: j.y, duration: j.up, ease: j.upEase }).to(".chip", { y: 0, duration: j.down, ease: j.downEase });
+  return gsap.to(".chip", { keyframes: { rotation: j.deg }, duration: j.d, ease: j.ease });
+}
+const C = { open: false, kind: null, exp: null };
+let stay = null;
+const b = (a, t, cls = "") => `<span class="b ${cls}" data-a="${a}">${t}</span>`;
+const CARET = '<svg viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg>', BACK = '<svg viewBox="0 0 10 10"><path d="M6.5 2l-3 3 3 3"/></svg>';
+function cardParts() {
+  const st = S.state, mem = V.mem, num = mem !== "none" && mem !== "unpaid";
+  const cur = C.exp === "change" ? (st === "unpaid" ? "unpaid" : "m:" + S.mult) : num ? "m:" + mem : "";
+  const chips = withUnpaid => (withUnpaid ? [["unpaid", "白干"]] : []).concat(MULTS.map(x => ["m:" + x, "×" + x]))
+    .map(([a, t]) => `<span class="c ${a === cur ? "on" : ""}" data-a="${a}">${t}</span>`).join("");
+  let q = "", acts = "", r2 = "", narrow = false;
+  // 白干 and 有加班费, the remembered one first and solid
+  const pay = mem === "none" ? b("unpaid", "白干") + b("paid", "有加班费") : mem === "unpaid" ? b("unpaid", "白干", "pri") + b("paid", "有加班费")
+    : `<span class="split">${b("m:" + mem, "加班费 ×" + mem, "pri")}${b("paid", CARET, "pri caret")}</span>` + b("unpaid", "白干");
+  if (C.kind === "swap") { q = "明天调休，得上吗"; acts = b("no", "不上") + b("yes", "上", "pri"); }
+  else if (C.kind === "ot") {                              // the card that comes by itself asks one thing only
+    q = "还在搬砖？";
+    if (V.memv === "B" && mem !== "none") {
+      acts = mem === "unpaid" ? b("unpaid", "白干", "pri") + b("off", "下班了") : b("off", "下班了") + b("unpaid", "白干");
+      r2 = `<span class="q" style="font-weight:400;color:${MUTED};line-height:28px">加班费</span>` + chips(false);
+    } else {
+      const off = b("off", "下班了");
+      acts = mem === "none" ? off + pay : mem === "unpaid" ? b("unpaid", "白干", "pri") + off + b("paid", "有加班费") : pay.replace(b("unpaid", "白干"), off + b("unpaid", "白干"));
+      if (C.exp) r2 = chips(false);
+    }
+  } else {                                                 // the capsule's card: what to change about today. 刚点错了 last, only with something to undo
+    narrow = V.act === "B"; q = narrow ? "" : `<span class="q mu">${CHIP[st][0]}</span>`;
+    const undo = S.day || S.cut != null ? b("restore", "刚点错了") : "", segment = st === "ot" || (st === "unpaid" && !S.day);
+    acts = segment ? b("off", "下班了") + b("change", "换计法")
+      : st === "after" ? pay + undo
+      : st === "off" ? (S.day ? undo : pay)
+      : S.day ? (st === "before" ? "" : b("leave", "提前跑路")) + b("change", "换计法") + undo
+      : b("rest", "今天休息") + (st === "before" ? "" : b("leave", "提前跑路"));
+    if (C.exp) r2 = chips(C.exp === "change");
+  }
+  if (q && !q.startsWith("<")) q = `<span class="q">${q}</span>`;
+  // B: the row of multipliers takes the place of the buttons
+  if (C.exp && V.exp === "B" && !(C.kind === "ot" && V.memv === "B" && mem !== "none")) return { r1: (C.exp === "change" ? "" : b("back", BACK, "bk")) + r2, r2: "", narrow };   // with 白干 in the row there is no room for the way back
+  return { r1: q + acts, r2, narrow };
+}
+function renderCard() {
+  const p = cardParts();
+  each(".qc", el => { el.classList.toggle("two", !!p.r2); el.classList.toggle("narrow", p.narrow);
+    el.innerHTML = `<div class="r1 ${p.r1.includes("split") ? "tight" : ""}">${p.r1}</div>` + (p.r2 ? `<div class="r2">${p.r2}</div>` : "") + `<div class="drain"><i></i></div>`; });
+  each(".drain", el => el.style.visibility = stay && V.line === "on" ? "visible" : "hidden");
+}
+function wait() {                                        // the card leaves by itself after the chosen stay; the mouse over it holds it
+  if (stay) stay.kill();
+  stay = gsap.timeline().to(".drain i", { scaleX: 0, duration: +V.stay, ease: "none" }).call(() => closeCard());
+  each(".drain", el => el.style.visibility = V.line === "on" ? "visible" : "hidden");
+}
+function openCard(kind, auto) {
+  each(".qc", el => el.remove()); if (stay) stay.kill(); stay = null;
+  Object.assign(C, { open: true, kind, exp: null });
+  each("#mini, #panel", win => { const d = document.createElement("div"); d.className = "qc"; win.previousElementSibling.append(d);
+    d.onmouseenter = () => stay && stay.pause(); d.onmouseleave = () => stay && stay.resume(); });
+  if (auto) stay = gsap.timeline();
+  renderCard(); if (auto) wait();
+  const v = CARD[V.card], i = v.in;
+  gsap.fromTo(".qc", { y: i.y, opacity: i.o, scale: i.s, transformOrigin: v.origin || "50% 50%" }, { y: 0, opacity: 1, scale: 1, duration: i.d, ease: i.e });
+}
+function closeCard(then) {
+  if (stay) stay.kill(); stay = null;
+  if (!C.open) return then && then();
+  C.open = false; const o = CARD[V.card].out, els = all(".qc");
+  gsap.to(els, { y: o.y, opacity: 0, scale: o.s || 1, duration: o.d, ease: o.e, onComplete: () => { els.forEach(el => el.remove()); then && then(); } });
+}
+function expand(kind) {
+  if (stay) stay.kill(); stay = null;                    // the user is choosing: no more leaving by itself
+  const v = EXPAND[V.exp];
+  if (V.exp === "A") {
+    C.exp = kind; renderCard();
+    gsap.from(".qc .r1", { height: 50, duration: v.d, ease: v.e }); gsap.from(".qc .r2", { height: 0, duration: v.d, ease: v.e });
+    each(".qc", el => gsap.from(el.querySelectorAll(".c"), { opacity: 0, y: v.chip.y, duration: v.chip.d, stagger: v.chip.each, delay: v.chip.wait, ease: "power2.out" }));
+  } else {
+    gsap.to(".qc .r1 > *", { opacity: 0, x: v.out.x, duration: v.out.d, ease: v.out.e });
+    gsap.delayedCall(v.out.d, () => { C.exp = kind; renderCard();
+      each(".qc", el => gsap.from(el.querySelectorAll(".r1 > *"), { opacity: 0, x: v.chip.x, duration: v.chip.d, stagger: v.chip.each, ease: "power2.out" })); });
+  }
+}
+function roll(kind) {                                    // the same card asks the next question
+  gsap.to(".qc .r1 > *", { opacity: 0, y: -ROLL.y, duration: ROLL.out, ease: "power2.in" });
+  gsap.delayedCall(Math.max(ROLL.out, ROLL.wait), () => { C.kind = kind; C.exp = null; stay = gsap.timeline(); renderCard(); wait();
+    gsap.from(".qc .r1 > *", { opacity: 0, y: ROLL.y, duration: ROLL.in, ease: "power2.out" }); });
+}
+
+// ---------- what an answer does ----------
+function act(a) {
+  if (a === "paid" || a === "change") return expand(a);
+  if (a === "back") { C.exp = null; renderCard(); return gsap.from(".qc .r1 > *", { opacity: 0, duration: 0.15 }); }
+  if (a === "yes" || a === "no") return V.chain === "B" ? roll("ot") : closeCard(() => openCard("ot", true));
+  closeCard(() => answer(a));
+}
+function answer(a) {
+  const st = S.state, m = model();
+  if (a === "off") { if (st === "ot" || (st === "unpaid" && !S.day)) { S.extra = m.otMoney; S.unpaidDone += m.unpaid; go("after"); } return; }
+  if (a === "rest") { S.day = "rest"; S.was = st; return go("off"); }
+  if (a === "leave") { S.cut = m.earned; S.cutShare = m.share; S.was = st; return go("after"); }
+  if (a === "restore") {                                 // only the latest step: 提前跑路 first, then what the day was turned into
+    if (S.cut != null) { S.cut = S.cutShare = null; return go(S.was); }
+    const back = S.day === "rest" ? S.was : "off"; S.day = null; S.mult = 1; return go(back);
+  }
+  if (st === "off") S.day = "work";
+  if (a === "unpaid") { V.mem = "unpaid"; sync(); return go("unpaid"); }
+  S.mult = +a.slice(2); V.mem = String(S.mult); sync();
+  go(S.sat ? "working" : "ot");
+}
+let busy = null, idleTl = null;
+function go(next) {
+  if (next === S.state) return rest();
+  if (next === "unpaid" || S.state === "unpaid") return angryMove(next);
+  S.state = next; rest(); pop(".chip", JUMP.A.peak);
+}
+const CONTENT = ".amt, .speed, .side, .pct, .cd, .stats, .angL, .angR, .hDone, .hTot";
+function angryMove(next) {
+  const entering = next === "unpaid", v = ANGRY[V.angIn];
+  if (busy) busy.progress(1); if (idleTl) idleTl.kill();
+  const flip = () => { const old = all(".card").map(el => getComputedStyle(el).backgroundColor); S.state = next; rest(); return old; };
+  const colour = (old, d, e) => each(".card", (el, i) => gsap.from(el, { backgroundColor: old[i], duration: d, ease: e }));
+  const content = from => each("#mini, #panel", win => gsap.from(win.querySelectorAll(CONTENT), { opacity: 0, ease: "power2.out", clearProps: "opacity,transform", ...from }));
+  const tl = busy = gsap.timeline({ onComplete: () => { busy = null; each(".wipe", el => el.remove()); rest(); idle(); } });
+  if (V.angIn === "A") {
+    if (entering) tl.to(".body", { keyframes: { x: v.shake }, duration: v.shakeD, ease: "none" }, 0)
+      .to(".coin", { y: v.coin.y, rotation: v.coin.deg, opacity: 0, duration: v.coin.d, ease: v.coin.e }, 0);
+    tl.call(() => { const old = flip(); gsap.set(".coin", { clearProps: "transform,opacity" });
+      colour(old, v.color.d, v.color.e); content({ y: entering ? v.content.y : -v.content.y, duration: v.content.d, stagger: v.content.each });
+      if (!entering) gsap.from(".coin", { scale: 0, duration: v.coinBack.d, ease: v.coinBack.e });
+      pop(".chip", JUMP.A.peak); }, null, entering ? v.at : 0).to({}, { duration: 0.7 });
+  } else if (V.angIn === "B") {
+    const d = entering ? v.wipe.d : v.wipe.back;
+    tl.call(() => { const old = flip();
+      each(".card", (el, i) => { const w = document.createElement("i"); w.className = "wipe"; w.style.background = old[i]; el.prepend(w);
+        gsap.to(w, { scaleX: 0, transformOrigin: entering ? "100% 50%" : "0 50%", duration: d, ease: v.wipe.e }); });
+      content({ x: entering ? v.content.x : -v.content.x, duration: v.content.d, stagger: v.content.each, delay: v.content.wait }); }, null, 0)
+      .add(pop(".chip", JUMP.A.peak), v.chipAt).to({}, { duration: 0.4 });
+  } else {
+    tl.call(() => { const old = flip();
+      if (entering) { colour(old, v.color.d, v.color.e); content({ duration: v.content.d, delay: v.content.wait }); }
+      else { colour(old, v.color.back, v.color.backE); content({ duration: 0.4 }); } }, null, 0);
+    if (entering) tl.fromTo(".chip", { scale: v.stamp.from }, { scale: 1, duration: v.stamp.d, ease: v.stamp.e, immediateRender: false }, v.color.d)
+      .to(".body", { keyframes: { x: v.shake }, duration: v.shakeD, ease: "none" }, v.color.d + 0.08);
+    else tl.to({}, { duration: v.color.back + 0.1 });
+  }
+}
+const fit = () => gsap.to(".amt", { keyframes: { x: IDLE.x }, duration: IDLE.d, ease: "none" });
+function idle() {
+  if (idleTl) idleTl.kill(); idleTl = null;
+  if (S.state === "unpaid" && V.idle === "on") idleTl = gsap.timeline({ repeat: -1, repeatDelay: IDLE.every - IDLE.d, delay: IDLE.every }).add(fit());
+}
+
+// ---------- scenes and the control bar ----------
+function setScene(name, keepClock) {
+  const sc = SCENES[name], tick = keepClock ? S.tick : 0;
+  if (busy) busy.progress(1); gsap.killTweensOf(".chip, .body, .coin, .amt"); gsap.set(".chip, .body, .coin, .amt", { clearProps: "transform,opacity" });
+  each(".qc", el => el.remove()); if (stay) stay.kill(); stay = null; C.open = false;
+  Object.assign(S, { scene: name, state: sc.state || name, clock0: sc.clock, t0: performance.now() - tick * 1000, tick, sat: !!sc.sat, mult: sc.mult || 1,
+    day: sc.day || null, was: null, cut: null, cutShare: null, extra: 0, unpaidDone: 0, otStart: END });
+  sync(); rest(); idle();
+}
+function sync() {
+  each("[data-scene]", el => el.classList.toggle("on", el.dataset.scene === S.scene));
+  each("[data-v]", el => { const [k, v] = el.dataset.v.split(":"); el.classList.toggle("on", V[k] === v); });
+}
+const ask = kind => { setScene("after"); gsap.delayedCall(0.5, () => { jump(); gsap.delayedCall(CARD.at, () => openCard(kind, true)); }); };
+each("[data-scene]", el => el.onclick = () => setScene(el.dataset.scene));
+each("[data-tab]", el => el.onclick = () => { const n = +el.dataset.tab; tab(n); if (n === 3) setScene("ot"); else if (n === 4) setScene("unpaid"); else if (n !== 5) setScene("after"); });
+each("[data-v]", el => el.onclick = () => {
+  const [k, v] = el.dataset.v.split(":"); V[k] = v; sync();
+  if (k === "jump" || k === "card" || k === "stay" || k === "line") ask("ot");
+  else if (k === "mem" || k === "memv" || k === "exp") { setScene("after"); openCard("ot"); if (k === "exp") gsap.delayedCall(0.5, () => expand("paid")); }
+  else if (k === "chain") ask("swap");
+  else if (k === "act") openCard("act");
+  else if (k === "ot") setScene("ot");
+  else if (k === "ang") setScene("unpaid");
+  else if (k === "angIn") enter();
+  else if (k === "set") settings();
+  else { rest(); idle(); }
+});
+const enter = () => { setScene("after"); gsap.delayedCall(0.5, () => go("unpaid")); };
+document.getElementById("playAsk").onclick = () => ask("ot");
+document.getElementById("playSwap").onclick = () => ask("swap");
+document.getElementById("angIn").onclick = enter;
+document.getElementById("angOut").onclick = () => { if (S.state !== "unpaid") setScene("unpaid"); gsap.delayedCall(0.4, () => go("after")); };
+document.getElementById("fit").onclick = () => { if (S.state !== "unpaid") setScene("unpaid"); fit(); };
+document.getElementById("slow").onclick = e => gsap.globalTimeline.timeScale(e.target.classList.toggle("on") ? 0.25 : 1);
+each("[data-z]", el => el.onclick = () => { each("[data-z]", x => x.classList.toggle("on", x === el)); document.getElementById("stage").style.zoom = el.dataset.z; });
+document.addEventListener("click", e => {
+  const a = e.target.closest(".qc [data-a]"); if (a) return act(a.dataset.a);
+  if (e.target.closest(".chip")) return C.open ? closeCard() : openCard("act");
+  if (C.open && !stay && !e.target.closest(".qc, #ctl")) closeCard();
+});
+// the month's tooltip carries the unpaid time (R30)
+const tip = document.getElementById("tip"), info = $("panel", ".mInfo");
+info.onmouseenter = () => { tip.innerHTML = `排班日按满勤算，没上的已扣掉<br>本月白干 ${dur(model().monthUnpaid)}`; tip.style.visibility = "visible"; tip.style.left = "20px"; tip.style.top = (394 - tip.offsetHeight - 6) + "px"; };
+info.onmouseleave = () => tip.style.visibility = "hidden";
+
+// ---------- the settings page with the two new rows ----------
+const SET = { cal: 0, lang: 0 }, CAL = ["中国", "日本", "不用"], LANG = ["中文", "日本語", "English"];
+function settings() {
+  const v = V.set, h = { A: 36, B: 39, C: 44 }[v], f = (w, t, suf = "") => `<span class="field" style="width:${w}px">${t}${suf && `<span class="suf">${suf}</span>`}</span>`;
+  const row = (label, ctrl) => `<div class="row" style="height:${h}px"><label>${label}</label><div class="ctrl">${ctrl}</div></div>`;
+  const tog = on => `<span class="tog ${on ? "on" : ""}"></span>`, gap = `<span style="flex:1"></span>`;
+  const segs = (key, list) => list.map((t, i) => `<span class="seg ${SET[key] === i ? "on" : ""}" data-set="${key}:${i}">${t}</span>`).join("");
+  const cyc = (key, list, w) => `<span class="field cyc" style="width:${w}px" data-set="${key}:next">${list[SET[key]]}<svg viewBox="0 0 9 12"><path d="M2 4.5L4.5 2 7 4.5M2 7.5L4.5 10 7 7.5"/></svg></span>`;
+  const rows = [
+    row("月薪", f(120, "20000", "元")),
+    row("计薪天数", f(96, "24", "天/月") + `<span style="margin-left:auto;color:#3A3A3A">本月已出勤</span>` + f(62, "7", "天")),
+    row("上下班", f(88, "9:55") + `<span class="dash">–</span>` + f(88, "19:00")),
+    row("午休", f(88, "12:00") + `<span class="dash">–</span>` + f(88, "13:30") + gap + tog(true)),
+    `<div class="row" style="height:${h}px"><label>工作日</label><div class="ctrl" style="gap:5px">${[..."一二三四五六日"].map((d, i) => `<span class="day ${i < 5 ? "on" : ""}">${d}</span>`).join("")}</div></div>`,
+  ];
+  const wish = row("饼", f(136, "颈椎按摩仪") + f(96, "2500", "元"));
+  const both = row("大小周", tog(false) + `<span style="margin-left:auto;color:#3A3A3A">开机自启</span>` + tog(true));
+  if (v === "A") rows.push(row("大小周", gap + tog(false)), wish, row("开机自启", gap + tog(true)), row("日历", segs("cal", CAL)), row("语言", segs("lang", LANG)));
+  else if (v === "B") rows.push(wish, row("日历", segs("cal", CAL)), row("语言", segs("lang", LANG)), both);
+  else rows.push(wish, both, row("日历", cyc("cal", CAL, 84) + `<span style="margin-left:auto;color:#3A3A3A">语言</span>` + cyc("lang", LANG, 96)));
+  document.getElementById("setwin").innerHTML = title("#F7F6F3") + `<div id="set" class="${v === "A" ? "small" : ""}">${rows.join("")}
+    <div id="sband"><div class="sbtns"><div style="color:#3A3A3A">取消</div><div style="background:${GREEN};color:#fff;font-weight:700">保存</div></div></div></div>`;
+  each("[data-set]", el => el.onclick = () => { const [k, i] = el.dataset.set.split(":"); SET[k] = i === "next" ? (SET[k] + 1) % 3 : +i; settings(); });
+  ideas();
+}
+
+gsap.ticker.add(() => { if (S.t0 == null) return; const t = Math.floor((performance.now() - S.t0) / 1000); if (t !== S.tick && !busy) { S.tick = t; rest(); } });
+document.fonts.ready.then(() => { settings(); setScene("working"); tab(1); document.querySelector('[data-z="1"]').classList.add("on"); });
+window.dbg = () => ({ S, V, C, m: model() });
+</script>

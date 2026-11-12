@@ -1,0 +1,18 @@
+[workspace]
+members = ["niuma"]
+# The submodule is a workspace of its own; niuma uses its kit crate by path.
+exclude = ["widget-kit"]
+resolver = "3"
+
+# The code rules that can be checked by machine. A cannot-fail unwrap takes a local #[allow] with its reason.
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

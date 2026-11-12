@@ -1,0 +1,4 @@
+target/
+# tools/build.sh copies the release programs here.
+/niuma.exe
+/niuma-holidays.exe

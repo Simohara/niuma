@@ -1,0 +1,6 @@
+text = ["MiSans-VF.ttf"]
+# The weight the program asks for = the variable font's own axis value (its Regular, Medium and Semibold).
+weights = { 400 = 330, 500 = 380, 600 = 520 }
+fallback = ["JetBrainsMonoNL-Regular.ttf", "JetBrainsMonoNL-Medium.ttf"]
+fallback_chars = "0123456789.:%¥"
+sources = ["src/strings.rs", "assets/holidays.json", "assets/holidays-jp.json"]
